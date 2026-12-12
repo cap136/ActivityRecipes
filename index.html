@@ -144,6 +144,29 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 }
 .embed header.top,.embed .ednav,.embed .noembed{display:none!important}
 @media (max-width:640px){.step{grid-template-columns:22px 40px 84px 1fr}.step .pics .pic{width:80px}.ed .title{font-size:24px}}
+.resgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px;max-height:420px;overflow:auto}
+.res{position:relative}
+.res .pick{width:100%;background:#fff;border:2px solid var(--line);border-radius:10px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:700}
+.res .pick:hover{border-color:var(--accent)}
+.res .pick img{width:72px;height:66px;object-fit:contain}
+.res .pick span{line-height:1.15;max-height:2.3em;overflow:hidden}
+.res .star{position:absolute;top:2px;right:2px;border:0;background:rgba(255,255,255,.9);border-radius:99px;width:26px;height:26px;font-size:17px;line-height:1;color:var(--muted);padding:0}
+.res .star[aria-pressed=true]{color:#d9a21b}
+.fchip{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.fchip small{opacity:.75}
+.fchip .mini-x{position:static;width:18px;height:18px;font-size:13px;line-height:1;border:0;background:transparent;color:inherit;padding:0}
+.libgrid .hint,.resgrid .hint{grid-column:1/-1}
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:12px}
+.lit{position:relative;background:#fff;border:2px solid var(--line);border-radius:12px;padding:8px;text-align:center;cursor:grab}
+.lit img{width:100%;height:90px;object-fit:contain;pointer-events:none}
+.lit .lname{font-size:13px;font-weight:700;min-height:1.2em;cursor:text}
+.lit .lname:empty:before,#libName:empty:before{content:attr(data-ph);color:var(--muted);font-weight:600}
+.lit .x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:99px;border:1px solid var(--line);background:#fff;font-size:14px;line-height:1;padding:0}
+.lit .mv{margin-top:4px;width:100%;font-size:12px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.tourhi{position:absolute;z-index:998;border:3px solid var(--accent);border-radius:12px;box-shadow:0 0 0 9999px rgba(29,22,38,.35);pointer-events:none}
+.tourhi .tnum{position:absolute;top:-14px;left:-14px;width:28px;height:28px;border-radius:99px;background:var(--accent);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center}
+.tourbox{position:fixed;z-index:999;left:50%;bottom:18px;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));background:#fff;border:2px solid var(--accent);border-radius:14px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+@media print{.tourbox,.tourhi{display:none}}
 </style>
 </head>
 <body>
@@ -178,7 +201,7 @@ var D = load(), BANK = [], SUP = [], SUPMAP = {}, view = { tab: "recipes", type:
 if (EMBED) document.body.classList.add("embed");
 
 function load() { try { var d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d) return fix(d); } catch (e) {} return fix({}); }
-function fix(d) { d.recipes = d.recipes || []; d.sets = d.sets || []; d.have = d.have || []; d.settings = Object.assign({ teacher: "", school: "", classSize: 10, emoji: false, cols: 5, stepSize: "medium", returnBy: "" }, d.settings || {}); d.tags = d.tags || []; return d; }
+function fix(d) { d.recipes = d.recipes || []; d.sets = d.sets || []; d.have = d.have || []; d.settings = Object.assign({ teacher: "", school: "", classSize: 10, emoji: false, cols: 5, stepSize: "medium", returnBy: "" }, d.settings || {}); d.tags = d.tags || []; d.library = d.library || {}; var L = d.library; L.name = L.name || ""; L.folders = L.folders && L.folders.length ? L.folders : [{ id: "fav", name: "Favorites", items: [] }]; if (!L.folders.some(function (f) { return f.id === "uploads"; })) L.folders.push({ id: "uploads", name: "My uploads", items: [] }); return d; }
 var saveT; function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { alert("This device is out of room for pictures. Use Settings, Download a backup, then remove some uploaded photos."); } pushSoon(); }, 250); }
 
 /* ---------- Google Sheet saving (Apps Script web app) ---------- */
@@ -195,6 +218,7 @@ function push() {
   var m = synced(), items = [], now = Date.now();
   D.recipes.forEach(function (r) { var k = h(r); if (m[r.id] !== k) { items.push({ id: r.id, updated: now, data: r, _k: k }); } });
   var sr = settingsRec(), sk = h(sr); if (m._settings !== sk) items.push({ id: "_settings", updated: now, data: sr, _k: sk });
+  var lk = h(D.library); if (m._library !== lk) items.push({ id: "_library", updated: now, data: D.library, _k: lk });
   var del = (D.deleted || []).slice();
   if (!items.length && !del.length) return Promise.resolve();
   setMsg("Saving to Google Sheet…");
@@ -213,6 +237,7 @@ function pull() {
       if ((D.deleted || []).indexOf(it.id) >= 0) return;
       var seen = m["t:" + it.id] || 0;
       if (it.id === "_settings") { if (it.updated > seen) { var d = it.data || {}; D.sets = d.sets || D.sets; D.have = d.have || D.have; D.settings = Object.assign(D.settings, d.settings || {}); D.tags = d.tags || D.tags; if (d.started) D.started = 1; m._settings = h(settingsRec()); m["t:_settings"] = it.updated; changed = true; } return; }
+      if (it.id === "_library") { if (it.updated > seen && !(m._library && m._library !== h(D.library))) { D.library = it.data; fix(D); m._library = h(D.library); m["t:_library"] = it.updated; changed = true; } return; }
       var i = D.recipes.findIndex(function (r) { return r.id === it.id; });
       var localDirty = i >= 0 && m[it.id] && m[it.id] !== h(D.recipes[i]);
       if (i < 0 || (it.updated > seen && !localDirty)) { if (i < 0) D.recipes.push(it.data); else D.recipes[i] = it.data; m[it.id] = h(it.data); m["t:" + it.id] = it.updated; changed = true; }
@@ -281,6 +306,113 @@ function fillPictures(r, done) {
   return Promise.all(jobs).then(function () { save(); if (done) done(); });
 }
 
+/* ---------- free picture libraries + My Library ----------
+   ARASAAC (live search), Mulberry Symbols and OpenMoji (name lists in data/,
+   pictures served from jsDelivr). Each person's library lives in D.library,
+   so it backs up and syncs to their Google Sheet with everything else. */
+var SOURCES = [["all", "All free"], ["arasaac", "ARASAAC"], ["mulberry", "Mulberry"], ["openmoji", "OpenMoji"]];
+var MB_BASE = "https://cdn.jsdelivr.net/gh/mulberrysymbols/mulberry-symbols@fa94a93ca1b5357c0b6e0d9f8a81c426a1dfefdf/EN/";
+var OM_BASE = "https://cdn.jsdelivr.net/npm/openmoji@17.0.0/color/svg/";
+var CREDITS = {
+  arasaac: 'ARASAAC symbols by Sergio Palao, Government of Aragón (arasaac.org), CC BY-NC-SA',
+  mulberry: 'Mulberry Symbols by Steve Lee (mulberrysymbols.org), CC BY-SA',
+  openmoji: 'OpenMoji (openmoji.org), CC BY-SA 4.0'
+};
+var IDX = {};
+function loadIdx(k) {
+  if (IDX[k]) return Promise.resolve(IDX[k]);
+  return fetch("data/pics-" + k + ".json").then(function (r) { return r.json(); }).catch(function () { return []; }).then(function (a) { IDX[k] = a; return a; });
+}
+function localSearch(k, q) {
+  var words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean).map(function (w) { return w.replace(/(ies)$/, "y").replace(/([^s])s$/, "$1"); });
+  if (!words.length) return Promise.resolve([]);
+  return loadIdx(k).then(function (a) {
+    var hits = [];
+    a.forEach(function (x) {
+      var name = x[1].toLowerCase(), all = name + " " + (x[2] || "").toLowerCase() + " " + (x[3] || "").toLowerCase();
+      if (!words.every(function (w) { return all.indexOf(w) >= 0; })) return;
+      var s = name === words.join(" ") ? 0 : name.indexOf(words[0]) === 0 ? 1 : words.every(function (w) { return name.indexOf(w) >= 0; }) ? 2 : 3;
+      hits.push([s, name.length, x]);
+    });
+    hits.sort(function (p, q2) { return p[0] - q2[0] || p[1] - q2[1]; });
+    return hits.slice(0, 40).map(function (h2) {
+      var x = h2[2];
+      return k === "mulberry" ? { src: MB_BASE + encodeURIComponent(x[0]) + ".svg", name: x[1], source: "mulberry" } : { src: OM_BASE + x[0] + ".svg", name: x[1].replace(/:.*/, ""), source: "openmoji" };
+    });
+  });
+}
+function freeSearch(q, src) {
+  src = src || "all";
+  var jobs = [];
+  if (src === "all" || src === "arasaac") jobs.push(symbolSearch(q).then(function (a) { return a.map(function (x) { return { src: x.src, name: x.name, source: "arasaac" }; }); }));
+  if (src === "all" || src === "mulberry") jobs.push(localSearch("mulberry", q));
+  if (src === "all" || src === "openmoji") jobs.push(localSearch("openmoji", q));
+  return Promise.all(jobs).then(function (lists) {
+    if (src !== "all") return lists[0];
+    var out = [], i = 0, more = true; /* mix the sources so every library shows up near the top */
+    while (more && out.length < 90) { more = false; lists.forEach(function (l) { if (l[i]) { out.push(l[i]); more = true; } }); i++; }
+    return out;
+  });
+}
+function lib() { return D.library; }
+function libFolder(id) { return lib().folders.find(function (f) { return f.id === id; }) || lib().folders[0]; }
+function libHas(src) { return lib().folders.some(function (f) { return f.items.some(function (it) { return it.src === src; }); }); }
+function libAdd(p, folderId) {
+  var f = folderId ? libFolder(folderId) : libFolder(view.libFolder);
+  if (f.items.some(function (it) { return it.src === p.src; })) return;
+  f.items.unshift({ id: uid(), src: p.src, name: p.name || "", source: p.source || "mine" }); save();
+}
+function libRemoveSrc(src) { lib().folders.forEach(function (f) { f.items = f.items.filter(function (it) { return it.src !== src; }); }); save(); }
+/* results grid with a star on each picture to keep it in My Library */
+function resultsHTML(a) {
+  return a.map(function (x, i) {
+    var on = libHas(x.src);
+    return '<div class="res"><button class="pick" data-i="' + i + '"><img src="' + esc(x.src) + '" alt="" loading="lazy"><span>' + esc(x.name) + '</span></button>' +
+      '<button class="star" data-s="' + i + '" aria-pressed="' + on + '" title="' + (on ? "In My Library" : "Keep in My Library") + '">' + (on ? "★" : "☆") + '</button></div>';
+  }).join("");
+}
+function wireResults(box, a, onPick, onStar) {
+  $$("[data-i]", box).forEach(function (b) { b.onclick = function () { onPick(a[+b.dataset.i]); }; });
+  $$("[data-s]", box).forEach(function (b) {
+    b.onclick = function (e) {
+      e.stopPropagation(); var x = a[+b.dataset.s], on = libHas(x.src);
+      if (on) libRemoveSrc(x.src); else libAdd(x);
+      b.setAttribute("aria-pressed", !on); b.textContent = on ? "☆" : "★"; b.title = on ? "Keep in My Library" : "In My Library"; if (onStar) onStar();
+    };
+  });
+}
+/* search box + source chips, used on the My Pictures page and in the picture picker */
+function freeSearchUI(box, start, onPick, onStar) {
+  box.innerHTML = '<div class="row"><input class="search" id="fsQ" placeholder="Search free pictures (e.g. scissors, pour, glue)" value="' + esc(start || "") + '"></div>' +
+    '<div class="row srcs" style="margin-top:8px">' + SOURCES.map(function (s) { return '<button class="chip" data-src="' + s[0] + '" aria-pressed="' + ((view.picSrc || "all") === s[0]) + '">' + s[1] + '</button>'; }).join("") + '</div>' +
+    '<div class="resgrid" id="fsG"></div><p class="hint">Tap a picture to use it. Tap the star to keep it in My Library.</p>';
+  var q = $("#fsQ", box), G = $("#fsG", box), T;
+  function go() {
+    if (!q.value.trim()) { G.innerHTML = '<span class="hint">Type a word to search ' + (view.picSrc && view.picSrc !== "all" ? "" : "all three free libraries") + '.</span>'; return; }
+    G.innerHTML = '<span class="hint">Searching…</span>';
+    var asked = q.value;
+    freeSearch(q.value, view.picSrc).then(function (a) { if (asked !== q.value) return; G.innerHTML = a.length ? resultsHTML(a) : '<span class="hint">Nothing found. Try a simpler word.</span>'; wireResults(G, a, onPick, onStar); });
+  }
+  q.oninput = function () { clearTimeout(T); T = setTimeout(go, 350); };
+  $$("[data-src]", box).forEach(function (b) { b.onclick = function () { view.picSrc = b.dataset.src; $$("[data-src]", box).forEach(function (c) { c.setAttribute("aria-pressed", c === b); }); go(); }; });
+  go();
+}
+/* shrink an uploaded photo so it fits on the device and in the sheet */
+function shrinkFile(f, max) {
+  return new Promise(function (ok, bad) {
+    var rd = new FileReader(); rd.onerror = bad;
+    rd.onload = function () { var im = new Image(); im.onerror = bad; im.onload = function () { var c = document.createElement("canvas"), s = Math.min(1, (max || 600) / Math.max(im.width, im.height)); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); var png = /png|svg|gif/.test(f.type); ok(c.toDataURL(png ? "image/png" : "image/jpeg", .82)); }; im.src = rd.result; };
+    rd.readAsDataURL(f);
+  });
+}
+function addFiles(files, folderId) {
+  return Promise.all(Array.from(files).map(function (f) {
+    var name = f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ");
+    var p = window.TDAlbum ? TDAlbum.add(f, { from: "Activity Recipes", folder: "My Library" }).then(function (rec) { return rec.img; }).catch(function () { return shrinkFile(f); }) : shrinkFile(f);
+    return p.then(function (src) { libAdd({ src: src, name: name, source: "mine" }, folderId); });
+  }));
+}
+
 /* ---------- floating, draggable, shrinkable panel ---------- */
 function panel(title, bodyHTML, onClose) {
   closePanels();
@@ -302,25 +434,28 @@ function closePanels() { $$(".panel").forEach(function (p) { p.remove(); }); }
 function pickPicture(start, query, cb) {
   var cur = start && start.src ? Object.assign({}, start) : null;
   var el = panel("Choose a picture",
-    '<div class="row"><button class="chip" data-t="sym" aria-pressed="true">Symbols</button><button class="chip" data-t="alb" aria-pressed="false">My Visuals Album</button><button class="chip" data-t="up" aria-pressed="false">Upload / camera</button></div><div id="pkBody" style="margin-top:10px"></div>' +
+    '<div class="row"><button class="chip" data-t="sym" aria-pressed="true">Free pictures</button><button class="chip" data-t="lib" aria-pressed="false">My Library</button><button class="chip" data-t="alb" aria-pressed="false">Visuals Album</button><button class="chip" data-t="up" aria-pressed="false">Upload / camera</button></div><div id="pkBody" style="margin-top:10px"></div>' +
     '<div id="pkCrop" style="display:none;text-align:center"><div class="crop" id="cropBox"><img id="cropImg" alt=""></div><div class="row" style="justify-content:center"><span class="hint">Zoom</span><input type="range" id="cropZ" min="1" max="3" step="0.05"> </div><p class="hint">Drag the picture to move it. Changes save when you tap off this box.</p><div class="row" style="justify-content:center"><button class="btn small ghost" id="pkClear">Remove picture</button></div></div>',
     function () { cb(cur); });
   function tab(t) {
     $$("[data-t]", el).forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.t === t); });
     var B = $("#pkBody", el);
     if (t === "sym") {
-      B.innerHTML = '<input class="search" style="width:100%" id="pkQ" placeholder="Search pictures (e.g. scissors, pour, glue)" value="' + esc(keyword(query)) + '"><div class="picgrid" id="pkG"></div><p class="hint">Symbols from ARASAAC (arasaac.org), CC BY-NC-SA, by Sergio Palao for the Government of Aragón.</p>';
-      var q = $("#pkQ", B), T; function go() { $("#pkG", B).innerHTML = '<span class="hint">Searching…</span>'; symbolSearch(q.value).then(function (a) { $("#pkG", B).innerHTML = a.length ? a.map(function (x, i) { return '<button data-i="' + i + '"><img src="' + esc(x.src) + '" alt="" loading="lazy"><br>' + esc(x.name) + '</button>'; }).join("") : '<span class="hint">No symbols found. Try a simpler word.</span>'; $$("[data-i]", B).forEach(function (b) { b.onclick = function () { choose({ src: a[+b.dataset.i].src }); }; }); }); }
-      q.oninput = function () { clearTimeout(T); T = setTimeout(go, 350); }; go();
+      freeSearchUI(B, keyword(query), choose);
+    } else if (t === "lib") {
+      var L = lib();
+      B.innerHTML = '<div class="row">' + L.folders.map(function (f) { return '<button class="chip" data-f="' + f.id + '" aria-pressed="' + (f.id === (view.pkFolder || L.folders[0].id)) + '">' + esc(f.name) + ' (' + f.items.length + ')</button>'; }).join("") + '</div><div class="resgrid" id="lbG"></div>';
+      function showF(id) { view.pkFolder = id; $$("[data-f]", B).forEach(function (c) { c.setAttribute("aria-pressed", c.dataset.f === id); }); var f = libFolder(id); $("#lbG", B).innerHTML = f.items.length ? resultsHTML(f.items) : '<span class="hint">Nothing here yet. Star pictures in Free pictures, or add your own on the My Pictures page.</span>'; wireResults($("#lbG", B), f.items, choose); }
+      $$("[data-f]", B).forEach(function (c) { c.onclick = function () { showF(c.dataset.f); }; });
+      showF(view.pkFolder && L.folders.some(function (f) { return f.id === view.pkFolder; }) ? view.pkFolder : L.folders[0].id);
     } else if (t === "alb") {
       if (window.TDAlbum) { B.innerHTML = '<div id="albBox"></div>'; TDAlbum.mount($("#albBox", B), function (src) { choose({ src: src }); }, { query: keyword(query), big: true }); }
       else B.innerHTML = '<p class="hint">The Visuals Album from Teacher Dash could not load.</p>';
     } else {
-      B.innerHTML = '<label class="btn main" style="display:inline-block">Choose a photo or take one<input type="file" accept="image/*" id="pkF" hidden></label><p class="hint">Photos you add here are also saved to your Visuals Album so your other sites can use them.</p>';
+      B.innerHTML = '<label class="btn main" style="display:inline-block">Choose a photo or take one<input type="file" accept="image/*" id="pkF" hidden></label><p class="hint">Photos you add here are kept in My Library under My uploads, so you can use them again.</p>';
       $("#pkF", B).onchange = function (e) {
         var f = e.target.files[0]; if (!f) return;
-        if (window.TDAlbum) TDAlbum.add(f, { from: "Activity Recipes", folder: "Activities" }).then(function (rec) { choose({ src: rec.img }); }).catch(function () { readSmall(f); });
-        else readSmall(f);
+        addFiles([f], "uploads").then(function () { choose(libFolder("uploads").items[0]); }).catch(function () { readSmall(f); });
       };
     }
   }
@@ -411,9 +546,9 @@ function safetyFor(r) {
 }
 
 /* ============ NAV ============ */
-var TABS = [["recipes", "Recipes"], ["make", "What Can I Make"], ["sets", "Sets & Units"], ["print", "Print"], ["settings", "Settings"]];
+var TABS = [["recipes", "Recipes"], ["make", "What Can I Make"], ["sets", "Sets & Units"], ["pics", "My Pictures"], ["print", "Print"], ["settings", "Settings"]];
 function nav() { $("#nav").innerHTML = TABS.map(function (t) { return '<button data-tab="' + t[0] + '" aria-current="' + (view.tab === t[0]) + '">' + t[1] + '</button>'; }).join(""); $$("#nav button").forEach(function (b) { b.onclick = function () { view.tab = b.dataset.tab; view.open = null; history.replaceState(null, "", location.pathname + location.search); render(); }; }); }
-function render() { nav(); closePanels(); var A = $("#app"); if (view.open) return editor(A, view.open); ({ recipes: listView, make: makeView, sets: setsView, print: printView, settings: settingsView })[view.tab](A); }
+function render() { nav(); closePanels(); var A = $("#app"); if (view.open) return editor(A, view.open); ({ recipes: listView, make: makeView, sets: setsView, print: printView, pics: picsView, settings: settingsView })[view.tab](A); }
 
 /* ============ RECIPES LIST ============ */
 function listView(A) {
@@ -644,6 +779,84 @@ function pageLetter(rs) {
     '<div class="letter" style="margin-top:12px"><p>☐ My child has <u>no restrictions</u> with the ' + (edible ? "ingredients" : "materials") + ' above.</p><p>☐ My child <u>has restrictions</u> with these:</p><div class="line"></div><div class="line"></div>' +
     '<p style="text-align:center;font-style:italic">Please return by: ' + (esc(D.settings.returnBy) || "____________________") + '</p><div class="sig">Family signature</div>' +
     (D.settings.teacher ? '<p style="margin-top:14px">Thank you,<br>' + esc(D.settings.teacher) + '</p>' : "") + '</div>' + foot() + '</div>';
+}
+
+/* ============ MY PICTURES ============ */
+function picsView(A) {
+  var L = lib(); if (!view.libFolder || !L.folders.some(function (f) { return f.id === view.libFolder; })) view.libFolder = L.folders[0].id;
+  var F = libFolder(view.libFolder);
+  A.innerHTML = '<div class="ed">' +
+    '<div class="row"><h2 style="margin:0;flex:1"><span contenteditable id="libName" data-ph="Name your library (e.g. Ms. P\'s Pictures)">' + esc(L.name) + '</span></h2><button class="btn ghost" id="tourGo">Walk me through it</button></div>' +
+    '<p class="hint">Your own picture library. It starts with three free libraries you can use and share, and you add your own. It saves on this device and in your Google Sheet if you connect one in Settings.</p>' +
+    '<h3>Find free pictures</h3><div id="fsBox"></div>' +
+    '<h3 style="margin-top:22px">My Library</h3>' +
+    '<div class="row" id="folders">' + L.folders.map(function (f) { return '<span class="chip fchip" data-f="' + f.id + '" aria-pressed="' + (f.id === F.id) + '"><span class="fname"' + (f.id === "uploads" ? "" : " contenteditable") + '>' + esc(f.name) + '</span> <small>' + f.items.length + '</small>' + (f.id === "fav" || f.id === "uploads" ? "" : '<button class="x mini-x" data-delf="' + f.id + '" title="Remove folder">×</button>') + '</span>'; }).join("") + '<button class="btn small ghost" id="newF">+ New folder</button></div>' +
+    '<div class="row" id="addOwn" style="margin-top:10px"><label class="btn main">Upload pictures<input type="file" accept="image/*" multiple id="upF" hidden></label><button class="btn" id="canva">From Canva</button><button class="btn ghost" id="byLink">Add from a link</button></div>' +
+    '<div class="libgrid" id="libG">' + (F.items.length ? F.items.map(function (it) {
+      return '<div class="lit" data-id="' + it.id + '"><img src="' + esc(it.src) + '" alt=""><div class="lname" contenteditable data-ph="name">' + esc(it.name) + '</div><button class="x" data-rm="' + it.id + '" title="Remove">×</button>' +
+        (L.folders.length > 1 ? '<select class="mv" data-mv="' + it.id + '" title="Move to folder"><option value="">Move…</option>' + L.folders.filter(function (f) { return f.id !== F.id; }).map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join("") + '</select>' : "") + '</div>';
+    }).join("") : '<p class="hint">Nothing in ' + esc(F.name) + ' yet. Star a picture above, or upload your own.</p>') + '</div>' +
+    '<h3 style="margin-top:26px">Picture credits</h3><p class="hint">' + Object.keys(CREDITS).map(function (k) { return esc(CREDITS[k]); }).join("<br>") + '<br>Free to use and share for teaching. Keep these credits when you print or post. Pictures you upload are yours.</p>' +
+    '</div>';
+  freeSearchUI($("#fsBox"), view.libQ || "", function (x) { libAdd(x, F.id); view.libQ = $("#fsQ").value; render(); }, function () { var y = scrollY; view.libQ = $("#fsQ").value; render(); scrollTo(0, y); });
+  $("#fsQ").addEventListener("input", function () { view.libQ = this.value; });
+  var nm = $("#libName"); nm.onblur = function () { L.name = nm.innerText.trim(); save(); };
+  $$(".fchip").forEach(function (c) {
+    c.onclick = function (e) { if (e.target.closest("[data-delf]") || (e.target.isContentEditable && c.getAttribute("aria-pressed") === "true")) return; view.libFolder = c.dataset.f; view.libQ = $("#fsQ").value; render(); };
+    var n = $(".fname", c); if (n.isContentEditable) n.onblur = function () { var f = libFolder(c.dataset.f); f.name = n.innerText.trim() || f.name; save(); };
+  });
+  $$("[data-delf]").forEach(function (b) { b.onclick = function () { var f = libFolder(b.dataset.delf); if (f.items.length && !confirm('Remove the folder "' + f.name + '" and the ' + f.items.length + ' pictures in it?')) return; L.folders = L.folders.filter(function (x) { return x !== f; }); save(); render(); }; });
+  $("#newF").onclick = function () { var f = { id: uid(), name: "New folder", items: [] }; L.folders.push(f); view.libFolder = f.id; save(); render(); var n = $('[data-f="' + f.id + '"] .fname'); if (n) { n.focus(); document.execCommand && document.execCommand("selectAll"); } };
+  $("#upF").onchange = function (e) { addFiles(e.target.files, F.id).then(render); };
+  $("#canva").onclick = canvaHelp;
+  $("#byLink").onclick = function () { var u = prompt("Paste a link to a picture (it should end in .png, .jpg, .svg or .gif):"); if (!u) return; if (!/^https:\/\//.test(u)) { alert("That link needs to start with https://"); return; } libAdd({ src: u.trim(), name: "", source: "link" }, F.id); render(); };
+  $$("[data-rm]").forEach(function (b) { b.onclick = function () { F.items = F.items.filter(function (it) { return it.id !== b.dataset.rm; }); save(); render(); }; });
+  $$("[data-mv]").forEach(function (s) { s.onchange = function () { if (!s.value) return; var it = F.items.find(function (x) { return x.id === s.dataset.mv; }); F.items = F.items.filter(function (x) { return x !== it; }); libFolder(s.value).items.unshift(it); save(); render(); }; });
+  $$(".lit").forEach(function (el) { var n = $(".lname", el); n.onblur = function () { var it = F.items.find(function (x) { return x.id === el.dataset.id; }); if (it) { it.name = n.innerText.trim(); save(); } }; });
+  if (window.Sortable) {
+    Sortable.create($("#libG"), { animation: 150, filter: ".x,.mv,.lname", preventOnFilter: false, onEnd: function () { var order = $$(".lit").map(function (e) { return e.dataset.id; }); F.items.sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); }); save(); } });
+    Sortable.create($("#folders"), { animation: 150, draggable: ".fchip", filter: ".x,.fname", preventOnFilter: false, onEnd: function () { var order = $$(".fchip").map(function (e) { return e.dataset.f; }); L.folders.sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); }); save(); } });
+  }
+  $("#tourGo").onclick = function () { tour(0); };
+  if (!L.toured) setTimeout(function () { if (view.tab === "pics" && !view.open) tour(0); }, 400);
+}
+function canvaHelp() {
+  panel("Add pictures from Canva",
+    '<ol class="hint" style="font-size:15px;line-height:1.6;color:var(--ink)"><li>Open your design in Canva.</li><li>Tap <b>Share</b>, then <b>Download</b>.</li><li>For <b>File type</b> pick <b>PNG</b>. Turn on <b>Transparent background</b> if you have it.</li><li>To get one picture per page, leave <b>Select pages</b> on all pages. Canva gives you a .zip, so open it first.</li><li>Come back here and tap <b>Upload pictures</b>. You can pick many at once.</li></ol>' +
+    '<p class="hint">Use your own designs and photos. Canva\'s stock pictures and Pro elements can be printed in your designs, but Canva doesn\'t allow saving them as separate pictures to share.</p>');
+}
+/* ---------- walkthrough: one step at a time, highlights where to tap ---------- */
+var TOUR = [
+  { t: "Welcome to My Pictures", b: "This is your own picture library. Start by naming it. Tap the name at the top, type, then tap off to save.", el: "#libName" },
+  { t: "Search free pictures", b: "Type a word here, like <b>glue</b> or <b>wash hands</b>. You'll see pictures from three free libraries.", el: "#fsQ" },
+  { t: "Pick a library", b: "<b>All free</b> mixes them together. Tap <b>ARASAAC</b>, <b>Mulberry</b> or <b>OpenMoji</b> to see just one style.", el: ".srcs" },
+  { t: "Keep the ones you like", b: "Tap the <b>star</b> on a picture to keep it in your library. Tap it again to take it out.", el: "#fsG" },
+  { t: "Make folders", b: "Your pictures go into folders. Tap <b>+ New folder</b>, then tap its name to rename it. Drag folders to put them in order.", el: "#folders" },
+  { t: "Add your own", b: "<b>Upload pictures</b> adds photos from your phone or computer. <b>From Canva</b> shows how to bring in your Canva designs. <b>Add from a link</b> takes a picture's web address.", el: "#addOwn" },
+  { t: "Tidy up", b: "Drag pictures to move them. Tap a name to rename it. The small <b>×</b> removes a picture, and <b>Move…</b> sends it to another folder.", el: "#libG" },
+  { t: "Use them in recipes", b: "In any recipe, tap a picture spot, then tap <b>My Library</b> to use your pictures.", el: '[data-tab="recipes"]' },
+  { t: "Keep it on every device", b: "Open <b>Settings</b> to connect your Google Sheet, or download a backup. Then your library is the same on your phone and computer.", el: '[data-tab="settings"]' }
+];
+function tour(i) {
+  $$(".tourbox,.tourhi").forEach(function (e) { e.remove(); });
+  if (i >= TOUR.length || i < 0) { if (i >= TOUR.length) { lib().toured = 1; save(); } return; }
+  var s = TOUR[i], tgt = $(s.el);
+  if (tgt) {
+    tgt.scrollIntoView({ block: "center", behavior: "smooth" });
+    setTimeout(function () {
+      var r = tgt.getBoundingClientRect(), hi = document.createElement("div"); hi.className = "tourhi";
+      hi.style.cssText = "top:" + (r.top + scrollY - 6) + "px;left:" + (r.left + scrollX - 6) + "px;width:" + (r.width + 12) + "px;height:" + (r.height + 12) + "px";
+      hi.innerHTML = '<span class="tnum">' + (i + 1) + '</span>'; document.body.appendChild(hi);
+    }, 250);
+  }
+  var box = document.createElement("div"); box.className = "tourbox";
+  box.innerHTML = '<div class="hint">Step ' + (i + 1) + ' of ' + TOUR.length + '</div><h3 style="margin:4px 0 6px">' + s.t + '</h3><p style="margin:0 0 12px">' + s.b + '</p>' +
+    '<div class="row"><button class="btn small ghost" id="tSkip">' + (i === TOUR.length - 1 ? "" : "Skip tour") + '</button><span style="flex:1"></span>' + (i ? '<button class="btn small" id="tBack">Back</button>' : "") + '<button class="btn small main" id="tNext">' + (i === TOUR.length - 1 ? "Done" : "Next") + '</button></div>';
+  document.body.appendChild(box);
+  if (i === TOUR.length - 1) $("#tSkip").remove();
+  else $("#tSkip").onclick = function () { tour(TOUR.length); };
+  if ($("#tBack")) $("#tBack").onclick = function () { tour(i - 1); };
+  $("#tNext").onclick = function () { tour(i + 1); };
 }
 
 /* ============ SETTINGS ============ */
