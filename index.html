@@ -90,10 +90,19 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .pic.none{border-color:var(--line);color:#aaa;font-size:12px}
 .pic img{width:100%;height:100%;object-fit:contain;transform-origin:center}
 .steps{display:flex;flex-direction:column;gap:10px}
-.step{display:grid;grid-template-columns:28px 48px 120px 1fr;gap:10px;align-items:center;border:2px solid var(--line);border-radius:12px;padding:8px;background:#fff;position:relative}
+.step{display:grid;grid-template-columns:28px 48px minmax(120px,auto) 1fr;gap:10px;align-items:center;border:2px solid var(--line);border-radius:12px;padding:8px;background:#fff;position:relative}
 .step .handle{cursor:grab;color:#aaa;font-size:20px;text-align:center;user-select:none}
 .step .num{width:44px;height:44px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-family:Fredoka;font-size:22px}
-.step .pics{display:flex;gap:4px}
+.step .pics{display:flex;gap:4px;align-items:center}
+.cp{position:relative}
+.step .pics .cp .pic{width:84px}
+.cx{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:none;background:#eee;color:#555;font-weight:900;font-size:12px;line-height:1;padding:0;opacity:.7}
+.cx:hover{opacity:1;background:var(--warn);color:#fff}
+.jn{border:2px dashed var(--line);background:#fff;border-radius:8px;min-width:30px;padding:2px 5px;font-weight:800;font-size:13px;color:#555}
+.jn:hover{border-color:var(--accent);color:var(--accent)}
+.ptools{display:flex;flex-direction:column;gap:4px;margin-left:2px}
+.ptools button{border:1.5px solid var(--line);background:#fff;border-radius:8px;font-size:11px;font-weight:700;padding:2px 6px;color:#666;white-space:nowrap}
+.ptools button:hover{border-color:var(--accent);color:var(--accent)}
 .step .pics .pic{width:110px}
 .step .txt{font-size:17px}
 .sbar{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:6px;border-top:1px dashed var(--line)}
@@ -141,11 +150,14 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .page .ing{display:grid;grid-template-columns:repeat(var(--cols,5),1fr)}
 .page .ing div{border-right:2px solid #111;border-bottom:2px solid #111;padding:5px;text-align:center;font-size:13px;font-weight:700}
 .page .ing img,.page .ing .ph0{width:100%;height:72px;object-fit:contain;display:block}
-.page .rs{display:grid;grid-template-columns:50px 160px 1fr;border-bottom:2px solid #111;align-items:center;min-height:var(--rh,110px)}
+.page .rs{display:grid;grid-template-columns:50px minmax(160px,auto) 1fr;border-bottom:2px solid #111;align-items:center;min-height:var(--rh,110px)}
 .page .rs:last-child{border-bottom:none}
 .page .rs .n{font-family:Fredoka;font-size:34px;text-align:center;border-right:2px solid #111;height:100%;display:flex;align-items:center;justify-content:center}
 .page .rs .p{border-right:2px solid #111;height:100%;display:flex;align-items:center;justify-content:center;padding:6px;gap:4px}
 .page .rs .p img{max-width:100%;max-height:calc(var(--rh,110px) - 12px);object-fit:contain;flex:1;min-width:0}
+.page .rs .p.multi{max-width:3.9in}
+.page .rs .p.multi img{max-width:1.05in}
+.page .rs .p .j{font-weight:800;font-size:15px;flex:none}
 .page .rs .t{padding:8px 12px;font-size:var(--fs,18px);font-weight:600}
 .page .foot{position:absolute;bottom:.25in;left:.45in;right:.45in;display:flex;justify-content:space-between;font-size:10px;color:#555}
 .page .cols2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -179,7 +191,7 @@ main{max-width:1180px;margin:0 auto;padding:18px}
   @page{size:letter;margin:0}
 }
 .embed header.top,.embed .ednav,.embed .noembed{display:none!important}
-@media (max-width:640px){.step{grid-template-columns:22px 40px 84px 1fr}.step .pics .pic{width:80px}.ed .title{font-size:24px}}
+@media (max-width:640px){.step{grid-template-columns:22px 40px auto 1fr}.step .pics{flex-wrap:wrap;max-width:60vw}.step .pics .cp .pic{width:64px}.step .pics .pic{width:80px}.ed .title{font-size:24px}}
 .resgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px;max-height:420px;overflow:auto}
 .res{position:relative}
 .res .pick{width:100%;background:#fff;border:2px solid var(--line);border-radius:10px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:700}
@@ -722,7 +734,7 @@ function stepSuggest(e, r, st) {
     var add = name + (after && !/^[\s.,!?]/.test(after) ? " " : "");
     e.textContent = before + add + after; setCaret(e, (before + add).length);
     st.text = e.textContent.trim(); save();
-    if (!(st.pics || []).length && s.pic && s.pic.src) { st.pics = [{ src: s.pic.src }]; var pw = $(".pics", stepEl); if (pw) pw.innerHTML = picHTML(st.pics[0]); }
+    if (!(st.pics || []).length && s.pic && s.pic.src) { st.pics = [{ src: s.pic.src }]; var pw = $(".pics", stepEl); if (pw) pw.innerHTML = comboHTML(st); }
     draw();
   }
   e.addEventListener("focus", draw);
@@ -730,6 +742,71 @@ function stepSuggest(e, r, st) {
   e.addEventListener("keyup", function (ev) { if (/Arrow|Home|End/.test(ev.key)) draw(); });
   e.addEventListener("keydown", function (ev) { if (ev.key === "Tab" && bar) { var h = $(".hit", bar); if (h) { ev.preventDefault(); insert(r.supplies[+h.dataset.sg]); } } });
   e.addEventListener("blur", function () { setTimeout(hide, 150); });
+}
+
+/* ---------- combo pictures for a step: [glue] [tissue paper] on [contact paper] ---------- */
+var JOINS = ["+", "on", "in", "with", "→", "then", "="];
+var ACTIONS = ["glue", "cut", "pour", "mix", "stir", "paint", "draw", "color", "fold", "scoop", "spread", "sprinkle", "wash", "shake", "press", "roll", "stick", "tape", "wrap", "tie", "thread", "squeeze", "dip", "stamp", "peel", "tear", "trace", "measure", "count", "sort", "stack", "fill", "cover", "put", "place", "add", "eat", "wait"];
+function stepItems(r, st) {
+  var t = " " + String(st.text || "").toLowerCase() + " ", out = [];
+  (r.supplies || []).forEach(function (s) {
+    var n = s.name.toLowerCase(), k = keyword(s.name).split(" ").pop(), at = t.indexOf(n);
+    if (at < 0 && k && k.length > 2) { var m = t.match(new RegExp("\\b" + k.replace(/s$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?\\b")); if (m) at = m.index; }
+    if (at > -1) out.push({ s: s, at: at, len: at === t.indexOf(n) ? n.length : k.length });
+  });
+  return out.sort(function (a, b) { return a.at - b.at; }).filter(function (x, i, a) { return !a.slice(0, i).some(function (y) { return x.at < y.at + y.len; }); });
+}
+function joinWord(between) {
+  between = " " + between.toLowerCase() + " ";
+  if (/\b(on|onto|on top of|over)\b/.test(between)) return "on";
+  if (/\b(in|into|inside)\b/.test(between)) return "in";
+  if (/\bwith\b/.test(between)) return "with";
+  if (/\b(to|toward)\b/.test(between)) return "→";
+  if (/\b(then|after)\b/.test(between)) return "then";
+  return "+";
+}
+function combineStep(r, st) {
+  var t = " " + String(st.text || "").toLowerCase() + " ", items = stepItems(r, st).slice(0, 3);
+  var verb = ACTIONS.find(function (v) { return new RegExp("\\b" + v + "(s|ed|ing)?\\b").test(t); });
+  var verbAt = verb ? t.search(new RegExp("\\b" + verb)) : -1;
+  var jobs = [];
+  if (verb && (!items.length || verbAt < items[0].at)) jobs.push(autoPic(verb).then(function (p) { return p ? { src: p.src } : null; }));
+  items.forEach(function (x) { jobs.push(x.s.pic && x.s.pic.src ? Promise.resolve({ src: x.s.pic.src }) : autoPic(x.s.name).then(function (p) { if (p) { x.s.pic = { src: p.src }; } return p ? { src: p.src } : null; })); });
+  if (!jobs.length) return autoPic(stepKeyword(st, r)).then(function (p) { if (p) { st.pics = [{ src: p.src }]; st.joins = []; save(); } });
+  return Promise.all(jobs).then(function (pics) {
+    var hasVerb = verb && (!items.length || verbAt < items[0].at), joins = [], kept = [];
+    pics.forEach(function (p, i) {
+      if (!p) return;
+      if (kept.length) {
+        var ii = hasVerb ? i - 1 : i;
+        joins.push(hasVerb && i === 1 ? "" : joinWord(t.slice(items[ii - 1].at + items[ii - 1].len, items[ii].at)));
+      }
+      kept.push(p);
+    });
+    st.pics = kept; st.joins = joins; save();
+  });
+}
+function joinLabel(j) { return j === "" ? "·" : j; }
+function comboHTML(st) {
+  var ps = st.pics || [];
+  var tools = '<div class="ptools noembed"><button data-addpic title="Add another picture to this step">+ pic</button><button data-combine title="Build pictures from the words in this step">Combine</button></div>';
+  if (ps.length <= 1) return picHTML(ps[0]) + tools;
+  return ps.map(function (p, i) { return (i ? '<button class="jn noembed" data-ji="' + (i - 1) + '" title="Tap to change">' + esc(joinLabel((st.joins || [])[i - 1] == null ? "+" : st.joins[i - 1])) + '</button>' : "") + '<div class="cp" data-pi="' + i + '">' + picHTML(p) + '<button class="cx noembed" data-rmpi="' + i + '" title="Remove">×</button></div>'; }).join("") + tools;
+}
+function comboPrint(st) {
+  var ps = st.pics || [];
+  return ps.map(function (p, i) { var j = i ? (st.joins || [])[i - 1] : null; return (i && j !== "" ? '<span class="j">' + esc(j == null ? "+" : j) + '</span>' : "") + imgTag(p); }).join("");
+}
+function stepPicClick(ev, r, st, el) {
+  var b = ev.target.closest("button,.cp,.pic"); if (!b) return;
+  function redraw() { save(); $(".pics", el).innerHTML = comboHTML(st); }
+  st.pics = st.pics || []; st.joins = st.joins || [];
+  if (b.dataset.rmpi != null) { var i = +b.dataset.rmpi; st.pics.splice(i, 1); st.joins.splice(Math.max(0, i - 1), 1); return redraw(); }
+  if (b.dataset.ji != null) { var k = +b.dataset.ji, cur = st.joins[k] == null ? "+" : st.joins[k], opts = JOINS.concat([""]); st.joins[k] = opts[(opts.indexOf(cur) + 1) % opts.length]; return redraw(); }
+  if (b.hasAttribute("data-combine")) { b.textContent = "Working…"; combineStep(r, st).then(redraw); return; }
+  if (b.hasAttribute("data-addpic")) { if (st.pics.length >= 4) { alert("A step can have up to 4 pictures."); return; } pickPicture(null, stepKeyword(st, r), function (p) { if (p) { if (st.pics.length) st.joins.push("+"); st.pics.push(p); } save(); render(); }, stepExtras(r, st)); return; }
+  var cp = ev.target.closest(".cp"), idx = cp ? +cp.dataset.pi : 0;
+  pickPicture(st.pics[idx], stepKeyword(st, r), function (p) { if (p) st.pics[idx] = p; else if (st.pics.length) { st.pics.splice(idx, 1); st.joins.splice(Math.max(0, idx - 1), 1); } save(); render(); }, stepExtras(r, st));
 }
 
 function safetyFor(r) {
@@ -787,7 +864,7 @@ function editor(A, r) {
       (EMBED ? '<div class="amt">' + esc(amtLine(s)) + '</div>' : amtEditor(s)) + '<div class="seg noembed"><button data-need="required" aria-pressed="' + !isSugg(s) + '" title="Must have to do this">required</button><button data-need="suggested" aria-pressed="' + isSugg(s) + '" title="Nice to have, not needed">suggested</button></div><br>' + '<button class="adt noembed" data-adult aria-pressed="' + isAdult(s) + '" title="Only adults should handle this">' + WARN_SVG + 'Adult only</button><select class="ps noembed" data-s="shop" style="max-width:100%">' + SHOP.map(function (g) { return '<option' + (s.shop === g ? " selected" : "") + '>' + g + '</option>'; }).join("") + '</select></div>'; }).join("") +
     '</div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList() + '</div>' +
     '<div class="sec"><h3>Steps <button class="btn small ghost noembed" id="addStep">+ Add step</button></h3><div class="steps" id="steps">' +
-    (r.steps || []).map(function (st, i) { return '<div class="step" data-i="' + i + '"><div class="handle noembed" title="Drag to move">⋮⋮</div><div class="num">' + (i + 1) + '</div><div class="pics">' + picHTML((st.pics || [])[0]) + '</div><div class="txt" contenteditable data-st="' + i + '" data-ph="What to do">' + esc(st.text) + '</div><button class="x noembed" data-del-st="' + i + '" title="Remove">×</button></div>'; }).join("") + '</div></div>' +
+    (r.steps || []).map(function (st, i) { return '<div class="step" data-i="' + i + '"><div class="handle noembed" title="Drag to move">⋮⋮</div><div class="num">' + (i + 1) + '</div><div class="pics">' + comboHTML(st) + '</div><div class="txt" contenteditable data-st="' + i + '" data-ph="What to do">' + esc(st.text) + '</div><button class="x noembed" data-del-st="' + i + '" title="Remove">×</button></div>'; }).join("") + '</div></div>' +
     (safety.length ? '<div class="sec"><h3>Safety (from your Supplies Key)</h3><div class="safety">' + safety.join("<br>") + '</div></div>' : "") +
     '<div class="sec"><h3>Notes</h3><div contenteditable data-f="notes" data-ph="Allergy swaps, setup tips, clean-up…">' + esc(r.notes || "") + '</div></div>' +
     '<div class="sec"><h3>Adaptations</h3><div contenteditable data-f="adapt" data-ph="Easier version, supports, grips…">' + esc(r.adapt || "") + '</div></div>' +
@@ -814,10 +891,11 @@ function editor(A, r) {
   $$("[data-del-s]", A).forEach(function (b) { b.onclick = function () { r.supplies.splice(+b.dataset.delS, 1); save(); render(); }; });
   $$(".step", A).forEach(function (el) {
     var st = r.steps[+el.dataset.i];
-    $(".pics", el).onclick = function () { if (EMBED) return; pickPicture((st.pics || [])[0], stepKeyword(st, r), function (p) { st.pics = p ? [p] : []; save(); render(); }, stepExtras(r, st)); };
+    $(".pics", el).onclick = function (ev) { if (EMBED) return; stepPicClick(ev, r, st, el); };
   });
   if (!EMBED) $$("[data-st]", A).forEach(function (e) { stepSuggest(e, r, r.steps[+e.dataset.st]); });
-  $$("[data-st]", A).forEach(function (e) { e.onblur = function () { var st = r.steps[+e.dataset.st]; var was = st.text; st.text = e.innerText.trim(); save(); if (!was && st.text && !(st.pics || []).length) autoPic(stepKeyword(st, r)).then(function (p) { if (p) { st.pics = [{ src: p.src }]; save(); render(); } }); }; e.onkeydown = function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); e.blur(); } }; });
+  $$("[data-st]", A).forEach(function (e) { e.onblur = function () { var st = r.steps[+e.dataset.st]; var was = st.text; st.text = e.innerText.trim(); save(); if (st.text && !(st.pics || []).length && stepItems(r, st).length > 1) { combineStep(r, st).then(render); return; }
+    if (!was && st.text && !(st.pics || []).length) autoPic(stepKeyword(st, r)).then(function (p) { if (p) { st.pics = [{ src: p.src }]; save(); render(); } }); }; e.onkeydown = function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); e.blur(); } }; });
   $$("[data-del-st]", A).forEach(function (b) { b.onclick = function () { r.steps.splice(+b.dataset.delSt, 1); save(); render(); }; });
   if (window.Sortable && !EMBED) {
     Sortable.create($("#steps"), { handle: ".handle", animation: 150, onEnd: function (e) { var m = r.steps.splice(e.oldIndex, 1)[0]; r.steps.splice(e.newIndex, 0, m); save(); render(); } });
@@ -936,7 +1014,7 @@ function pageRecipe(r) {
   return '<div class="page" style="--pc:' + (TYPE_COLOR[r.type] || "#a68bff") + ';--cols:' + D.settings.cols + ';--rh:' + rh + 'px;--fs:' + fs + 'px"><div class="band" style="border-radius:6px">' + esc(r.title) + '</div>' +
     '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Ingredients & Supplies" : "Supplies") + "" + '</div><div class="ing">' +
     (r.supplies || []).map(function (s) { var cl = (isAdult(s) ? "adult " : "") + (isSugg(s) ? "sugg" : ""); return '<div' + (cl ? ' class="' + cl.trim() + '"' : "") + '>' + (isAdult(s) ? adultBadge() : "") + imgTag(s.pic) + esc(s.name) + (isSugg(s) ? ' <span style="font-weight:600;font-size:10px">(suggested)</span>' : "") + (kindLine(s) ? '<span class="ik">' + esc(kindLine(s)) + '</span>' : "") + (amtLine(s) ? '<br><span style="font-weight:600;font-size:11px">' + esc(amtLine(s)) + '</span>' : "") + '</div>'; }).join("") + '</div>' + adultNote(r) + '</div>' +
-    '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Recipe" : "Directions") + '</div>' + (r.steps || []).map(function (st, i) { return '<div class="rs"><div class="n">' + (i + 1) + '</div><div class="p">' + ((st.pics || []).length ? st.pics.map(function (p) { return imgTag(p); }).join("") : "") + '</div><div class="t">' + esc(st.text) + '</div></div>'; }).join("") + '</div>' + foot() + '</div>';
+    '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Recipe" : "Directions") + '</div>' + (r.steps || []).map(function (st, i) { return '<div class="rs"><div class="n">' + (i + 1) + '</div><div class="p' + ((st.pics || []).length > 1 ? " multi" : "") + '">' + comboPrint(st) + '</div><div class="t">' + esc(st.text) + '</div></div>'; }).join("") + '</div>' + foot() + '</div>';
 }
 function pageCards(r) {
   var per = view.cpp || 4, out = "", st = r.steps || [];
