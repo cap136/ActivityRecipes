@@ -986,20 +986,30 @@ function nav() { $("#nav").innerHTML = TABS.map(function (t) { return '<button d
 function render() { nav(); closePanels(); var A = $("#app"); if (view.open) return editor(A, view.open); ({ recipes: listView, make: makeView, sets: setsView, print: printView, pics: picsView, settings: settingsView })[view.tab](A); }
 
 /* ============ RECIPES LIST ============ */
+/* update a page but leave its first row (the search box) alone, so typing never stops */
+function setHTMLKeepFirst(A, keep, html) {
+  if (!keep) { A.innerHTML = html; return; }
+  var tmp = document.createElement("div"); tmp.innerHTML = html; tmp.removeChild(tmp.firstElementChild);
+  while (A.children.length > 1) A.removeChild(A.lastElementChild);
+  while (tmp.firstChild) A.appendChild(tmp.firstChild);
+}
+/* after a redraw, put the cursor back in a search box so you can keep typing */
+function refocus(id) { var n = document.getElementById(id); if (!n) return; n.focus(); try { var l = n.value.length; n.setSelectionRange(l, l); } catch (e) {} }
 function listView(A) {
   var q = view.q.toLowerCase();
   var mine = D.recipes.filter(function (r) { return (!view.type || hasType(r, view.type)) && (!q || (r.title + " " + (r.uses || []).join(" ")).toLowerCase().indexOf(q) >= 0); });
   var bank = BANK.filter(function (a) { return !D.recipes.some(function (r) { return r.plannerId === a.id || r.title.toLowerCase() === a.name.toLowerCase(); }) && (!view.type || (SECTION2TYPE[a.section] || "Activity") === view.type) && (!view.sec || a.section === view.sec) && (!q || (a.name + " " + a.supplies.join(" ")).toLowerCase().indexOf(q) >= 0); });
   var secs = Array.from(new Set(BANK.map(function (a) { return a.section; })));
-  A.innerHTML = '<div class="row"><input class="search" id="q" placeholder="Search recipes, activities, supplies" value="' + esc(view.q) + '"><button class="btn main" id="new">New recipe</button></div>' +
+  var keepQ = view._keepQ && A.querySelector("#q");
+  setHTMLKeepFirst(A, keepQ, '<div class="row"><input class="search" id="q" placeholder="Search recipes, activities, supplies" value="' + esc(view.q) + '"><button class="btn main" id="new">New recipe</button></div>' +
     '<div class="row" style="margin-top:10px"><button class="chip" data-type="" aria-pressed="' + !view.type + '">All</button>' + TYPES.map(function (t) { return '<button class="chip" data-type="' + t + '" aria-pressed="' + (view.type === t) + '">' + typeLabel(t) + '</button>'; }).join("") + '</div>' +
     '<h2 style="margin:20px 0 0">My visual recipes <span class="muted" style="font-size:16px">(' + mine.length + ')</span></h2>' +
     (mine.length ? '<div class="grid">' + mine.map(card).join("") + '</div>' : '<div class="empty">No recipes match. Start one from the activity bank below or tap New recipe.</div>') +
     '<h2 style="margin:28px 0 0">Activity bank <span class="muted" style="font-size:16px">from your Craft &amp; Activity Planner (' + bank.length + ')</span></h2>' +
     '<p class="hint">Tap one to turn it into a visual recipe. Supplies and steps fill in for you, and pictures are found automatically.</p>' +
     '<select id="sec" class="chip"><option value="">All sections</option>' + secs.map(function (s) { return '<option' + (view.sec === s ? " selected" : "") + '>' + esc(s) + '</option>'; }).join("") + '</select>' +
-    '<div class="grid">' + bank.map(function (a) { return '<div class="card" data-bank="' + a.id + '"><h3>' + esc(a.name) + '</h3><div class="meta">' + esc(a.section) + '</div><div class="meta">' + esc(fmtTime(a.time)) + ' · ages ' + esc(a.ages) + ' · group ' + esc(a.group) + '</div><div class="meta">' + esc(a.supplies.slice(0, 5).join(", ")) + (a.supplies.length > 5 ? "…" : "") + '</div></div>'; }).join("") + '</div>';
-  var qi = $("#q"); qi.oninput = function () { view.q = qi.value; var p = qi.selectionStart; render(); var n = $("#q"); n.focus(); n.setSelectionRange(p, p); };
+    '<div class="grid">' + bank.map(function (a) { return '<div class="card" data-bank="' + a.id + '"><h3>' + esc(a.name) + '</h3><div class="meta">' + esc(a.section) + '</div><div class="meta">' + esc(fmtTime(a.time)) + ' · ages ' + esc(a.ages) + ' · group ' + esc(a.group) + '</div><div class="meta">' + esc(a.supplies.slice(0, 5).join(", ")) + (a.supplies.length > 5 ? "…" : "") + '</div></div>'; }).join("") + '</div>');
+  var qi = $("#q"); qi.oninput = function () { view.q = qi.value; clearTimeout(view._qT); view._qT = setTimeout(function () { view._keepQ = true; render(); view._keepQ = false; }, 150); };
   $$("[data-type]").forEach(function (b) { b.onclick = function () { view.type = b.dataset.type; render(); }; });
   $("#sec").onchange = function (e) { view.sec = e.target.value; render(); };
   $("#new").onclick = function () { openRecipe(blank(view.type)); };
@@ -1309,7 +1319,7 @@ function picsView(A) {
     }).join("") : '<p class="hint">Nothing in ' + esc(F.name) + ' yet. Star a picture above, or upload your own.</p>') + '</div>' +
     '<h3 style="margin-top:26px">Picture credits</h3><p class="hint">' + Object.keys(CREDITS).map(function (k) { return esc(CREDITS[k]); }).join("<br>") + '<br>Free to use and share for teaching. Keep these credits when you print or post. Pictures you upload are yours.</p>' +
     '</div>';
-  freeSearchUI($("#fsBox"), view.libQ || "", function (x) { libAdd(x, F.id); view.libQ = $("#fsQ").value; render(); }, function () { var y = scrollY; view.libQ = $("#fsQ").value; render(); scrollTo(0, y); });
+  freeSearchUI($("#fsBox"), view.libQ || "", function (x) { libAdd(x, F.id); view.libQ = $("#fsQ").value; var y = scrollY; render(); scrollTo(0, y); refocus("fsQ"); }, function () { var y = scrollY; view.libQ = $("#fsQ").value; render(); scrollTo(0, y); refocus("fsQ"); });
   $("#fsQ").addEventListener("input", function () { view.libQ = this.value; });
   var nm = $("#libName"); nm.onblur = function () { L.name = nm.innerText.trim(); save(); };
   $$(".fchip").forEach(function (c) {
@@ -1431,7 +1441,8 @@ Promise.all([fetch("data/activities.json").then(function (r) { return r.json(); 
   route(); render();
 });
 addEventListener("hashchange", function () { route(); render(); });
-setInterval(function () { if (!document.hidden && cloud() && !view.open) pull().then(function (ch) { if (ch) render(); }); }, 120000);
+function typing() { var a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); }
+setInterval(function () { if (!document.hidden && cloud() && !view.open && !typing()) pull().then(function (ch) { if (ch && !typing()) render(); }); }, 120000);
 </script>
 </body>
 </html>
