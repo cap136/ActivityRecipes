@@ -746,7 +746,11 @@ var PHRASES0 = [
   ["Take turns with ___.", ["Game", "Activity"]], ["Roll the ___.", ["Game"]], ["Pick 1 ___.", ["Game", "Activity", "Life skill"]], ["Put ___ away.", ["Life skill", "Activity"]]
 ];
 function phrases() { if (!D.phrases) D.phrases = PHRASES0.map(function (x) { return { t: x[0], types: x[1].slice() }; }); return D.phrases; }
-function phrasesFor(r) { var ts = typesOf(r); return phrases().filter(function (p) { return p.t && (!(p.types || []).length || p.types.some(function (t) { return ts.indexOf(t) > -1; })); }); }
+function phrasesFor(r) {
+  var ts = typesOf(r), fits = function (p) { return (p.types || []).some(function (t) { return ts.indexOf(t) > -1; }); };
+  var all = phrases().filter(function (p) { return p.t && (!(p.types || []).length || fits(p)); });
+  return all.filter(fits).concat(all.filter(function (p) { return !fits(p); })); /* this recipe's kind of phrases first */
+}
 function phraseHTML(t) { return esc(t).replace(/___/g, "<b>___</b>"); }
 function phraseEditor(after) {
   phrases();
