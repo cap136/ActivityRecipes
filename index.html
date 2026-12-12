@@ -167,6 +167,24 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .tourhi .tnum{position:absolute;top:-14px;left:-14px;width:28px;height:28px;border-radius:99px;background:var(--accent);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center}
 .tourbox{position:fixed;z-index:999;left:50%;bottom:18px;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));background:#fff;border:2px solid var(--accent);border-radius:14px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 @media print{.tourbox,.tourhi{display:none}}
+.mk{border:2px solid var(--line);border-radius:12px;background:#fbfaff;padding:10px;display:flex;gap:8px;min-height:130px;font-size:12px}
+.mk-side{display:flex;flex-direction:column;gap:6px;width:80px}
+.mk-side span{padding:3px 6px;border-radius:6px}
+.mk-main{flex:1;display:flex;flex-direction:column;gap:6px}
+.mk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mk-grid i{position:relative;height:30px;border-radius:6px;background:#e9e5f3;border:2px solid transparent}
+.mk-grid.big i{height:54px;display:flex;align-items:flex-end;justify-content:center}
+.mk-grid i.on{border-color:var(--accent);background:#ddd3ff}
+.mk-grid i em{position:absolute;top:-8px;left:-8px;font-style:normal}
+.mk-grid u{text-decoration:none;background:#fff;border-radius:4px;padding:0 4px;margin-bottom:3px;color:var(--muted)}
+.mk-bar{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:5px 10px;align-self:center;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.mk-row{display:flex;gap:6px}
+.mk-btn{background:var(--accent);color:#fff;border-radius:6px;padding:3px 8px;font-weight:800}
+.mk-btn2{border:1px solid var(--ink);border-radius:6px;padding:3px 8px;font-weight:800}
+.mk-chip{border:1px solid var(--line);border-radius:99px;padding:2px 8px;background:#fff}
+.mk-chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.mk .hl{outline:3px solid #f28c38;outline-offset:1px;border-radius:6px;font-weight:800}
+.mk em.hl,.mk .hl{background-clip:padding-box}
 </style>
 </head>
 <body>
@@ -397,20 +415,52 @@ function freeSearchUI(box, start, onPick, onStar) {
   $$("[data-src]", box).forEach(function (b) { b.onclick = function () { view.picSrc = b.dataset.src; $$("[data-src]", box).forEach(function (c) { c.setAttribute("aria-pressed", c === b); }); go(); }; });
   go();
 }
-/* shrink an uploaded photo so it fits on the device and in the sheet */
-function shrinkFile(f, max) {
+/* shrink an uploaded picture so lots of them fit on the device and in the sheet.
+   WebP keeps see-through backgrounds and is small; browsers that can't make WebP get PNG/JPEG. */
+function shrinkBlob(blob, max) {
   return new Promise(function (ok, bad) {
-    var rd = new FileReader(); rd.onerror = bad;
-    rd.onload = function () { var im = new Image(); im.onerror = bad; im.onload = function () { var c = document.createElement("canvas"), s = Math.min(1, (max || 600) / Math.max(im.width, im.height)); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); var png = /png|svg|gif/.test(f.type); ok(c.toDataURL(png ? "image/png" : "image/jpeg", .82)); }; im.src = rd.result; };
-    rd.readAsDataURL(f);
+    var url = URL.createObjectURL(blob), im = new Image();
+    im.onerror = function () { URL.revokeObjectURL(url); bad(new Error("not a picture")); };
+    im.onload = function () {
+      var c = document.createElement("canvas"), s = Math.min(1, (max || 360) / Math.max(im.width, im.height));
+      c.width = Math.max(1, Math.round(im.width * s)); c.height = Math.max(1, Math.round(im.height * s));
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      var w = c.toDataURL("image/webp", .85);
+      ok(/^data:image\/webp/.test(w) ? w : c.toDataURL(/jpe?g/.test(blob.type) ? "image/jpeg" : "image/png", .85));
+    };
+    im.src = url;
   });
 }
-function addFiles(files, folderId) {
-  return Promise.all(Array.from(files).map(function (f) {
-    var name = f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ");
-    var p = window.TDAlbum ? TDAlbum.add(f, { from: "Activity Recipes", folder: "My Library" }).then(function (rec) { return rec.img; }).catch(function () { return shrinkFile(f); }) : shrinkFile(f);
-    return p.then(function (src) { libAdd({ src: src, name: name, source: "mine" }, folderId); });
-  }));
+function shrinkFile(f, max) { return shrinkBlob(f, max); }
+function loadZip() {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  return new Promise(function (ok, bad) { var sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"; sc.onload = function () { ok(window.JSZip); }; sc.onerror = bad; document.head.appendChild(sc); });
+}
+function cleanName(n) { n = n.split("/").pop().replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim(); return /^(image|untitled|design)?\s*(\(\d+\))?\s*\d*$/i.test(n) ? "" : n; }
+/* adds pictures, or a .zip of pictures (what Canva gives you), to My Library.
+   A zip becomes its own folder, named after the zip. */
+function addFiles(files, folderId, progress) {
+  var list = Array.from(files), done = 0, added = 0;
+  function tick() { done++; if (progress) progress(done); }
+  return list.reduce(function (chain, f) {
+    return chain.then(function () {
+      if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) {
+        return loadZip().then(function (JSZip) { return JSZip.loadAsync(f); }).then(function (z) {
+          var entries = Object.keys(z.files).filter(function (k) { return !z.files[k].dir && /\.(png|jpe?g|gif|webp|svg)$/i.test(k) && !/__MACOSX|\/\._/.test(k); }).sort();
+          var fname = f.name.replace(/\.zip$/i, "").replace(/[_-]+/g, " ").trim() || "Canva pictures";
+          var fold = lib().folders.find(function (x) { return x.name === fname; });
+          if (!fold) { fold = { id: uid(), name: fname, items: [] }; lib().folders.push(fold); }
+          return entries.reduce(function (c2, k) {
+            return c2.then(function () {
+              return z.files[k].async("blob").then(function (b) { if (/\.svg$/i.test(k)) b = new Blob([b], { type: "image/svg+xml" }); return shrinkBlob(b, 360); })
+                .then(function (src) { fold.items.push({ id: uid(), src: src, name: cleanName(k), source: "mine" }); added++; tick(); }, tick);
+            });
+          }, Promise.resolve()).then(function () { view.libFolder = fold.id; save(); });
+        });
+      }
+      return shrinkBlob(f, 360).then(function (src) { libAdd({ src: src, name: cleanName(f.name), source: "mine" }, folderId); added++; tick(); }, tick);
+    });
+  }, Promise.resolve()).then(function () { save(); return added; });
 }
 
 /* ---------- floating, draggable, shrinkable panel ---------- */
@@ -791,7 +841,7 @@ function picsView(A) {
     '<h3>Find free pictures</h3><div id="fsBox"></div>' +
     '<h3 style="margin-top:22px">My Library</h3>' +
     '<div class="row" id="folders">' + L.folders.map(function (f) { return '<span class="chip fchip" data-f="' + f.id + '" aria-pressed="' + (f.id === F.id) + '"><span class="fname"' + (f.id === "uploads" ? "" : " contenteditable") + '>' + esc(f.name) + '</span> <small>' + f.items.length + '</small>' + (f.id === "fav" || f.id === "uploads" ? "" : '<button class="x mini-x" data-delf="' + f.id + '" title="Remove folder">×</button>') + '</span>'; }).join("") + '<button class="btn small ghost" id="newF">+ New folder</button></div>' +
-    '<div class="row" id="addOwn" style="margin-top:10px"><label class="btn main">Upload pictures<input type="file" accept="image/*" multiple id="upF" hidden></label><button class="btn" id="canva">From Canva</button><button class="btn ghost" id="byLink">Add from a link</button></div>' +
+    '<div class="row" id="addOwn" style="margin-top:10px"><label class="btn main">Upload pictures<input type="file" accept="image/*,.zip,application/zip" multiple id="upF" hidden></label><span class="hint" id="upMsg"></span><button class="btn" id="canva">From Canva</button><button class="btn ghost" id="byLink">Add from a link</button></div>' +
     '<div class="libgrid" id="libG">' + (F.items.length ? F.items.map(function (it) {
       return '<div class="lit" data-id="' + it.id + '"><img src="' + esc(it.src) + '" alt=""><div class="lname" contenteditable data-ph="name">' + esc(it.name) + '</div><button class="x" data-rm="' + it.id + '" title="Remove">×</button>' +
         (L.folders.length > 1 ? '<select class="mv" data-mv="' + it.id + '" title="Move to folder"><option value="">Move…</option>' + L.folders.filter(function (f) { return f.id !== F.id; }).map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join("") + '</select>' : "") + '</div>';
@@ -807,7 +857,7 @@ function picsView(A) {
   });
   $$("[data-delf]").forEach(function (b) { b.onclick = function () { var f = libFolder(b.dataset.delf); if (f.items.length && !confirm('Remove the folder "' + f.name + '" and the ' + f.items.length + ' pictures in it?')) return; L.folders = L.folders.filter(function (x) { return x !== f; }); save(); render(); }; });
   $("#newF").onclick = function () { var f = { id: uid(), name: "New folder", items: [] }; L.folders.push(f); view.libFolder = f.id; save(); render(); var n = $('[data-f="' + f.id + '"] .fname'); if (n) { n.focus(); document.execCommand && document.execCommand("selectAll"); } };
-  $("#upF").onchange = function (e) { addFiles(e.target.files, F.id).then(render); };
+  $("#upF").onchange = function (e) { var m = $("#upMsg"); m.textContent = "Adding pictures…"; addFiles(e.target.files, F.id, function (n) { m.textContent = "Added " + n + "…"; }).then(function (n) { view.libQ = $("#fsQ").value; render(); }).catch(function () { m.textContent = "That file couldn't be opened. Try a .zip from Canva or picture files."; }); };
   $("#canva").onclick = canvaHelp;
   $("#byLink").onclick = function () { var u = prompt("Paste a link to a picture (it should end in .png, .jpg, .svg or .gif):"); if (!u) return; if (!/^https:\/\//.test(u)) { alert("That link needs to start with https://"); return; } libAdd({ src: u.trim(), name: "", source: "link" }, F.id); render(); };
   $$("[data-rm]").forEach(function (b) { b.onclick = function () { F.items = F.items.filter(function (it) { return it.id !== b.dataset.rm; }); save(); render(); }; });
@@ -818,12 +868,28 @@ function picsView(A) {
     Sortable.create($("#folders"), { animation: 150, draggable: ".fchip", filter: ".x,.fname", preventOnFilter: false, onEnd: function () { var order = $$(".fchip").map(function (e) { return e.dataset.f; }); L.folders.sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); }); save(); } });
   }
   $("#tourGo").onclick = function () { tour(0); };
-  if (!L.toured) setTimeout(function () { if (view.tab === "pics" && !view.open) tour(0); }, 400);
+  if (!L.toured && !view.tourShown) { view.tourShown = 1; setTimeout(function () { if (view.tab === "pics" && !view.open && !lib().toured) tour(0); }, 400); }
 }
+/* Canva: a one-step-at-a-time walkthrough with a drawing of the screen at each step */
+var CANVA_STEPS = [
+  { t: "Open the folder in Canva", b: "In Canva, tap <b>Projects</b>, then open the folder with your pictures (for example <b>Craft Supplies</b>).", d: '<div class="mk-side"><span>Home</span><span class="hl">1 Projects</span><span>Templates</span></div><div class="mk-main"><b>Craft Supplies</b><div class="mk-grid"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>' },
+  { t: "Pick the pictures", b: "Point at the first picture and tick the <b>box in its corner</b>. Then tick the others you want. On a computer, hold <b>Shift</b> and click the last one to pick them all.", d: '<div class="mk-main"><b>Craft Supplies</b><div class="mk-grid"><i class="on"><em class="hl">2</em></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div></div>' },
+  { t: "Download them", b: "A bar shows at the bottom. Tap the <b>download arrow</b>. Canva saves one <b>.zip</b> file with all of them inside.", d: '<div class="mk-main"><b>Craft Supplies</b><div class="mk-grid"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div><div class="mk-bar">× 4 selected <span>BG Remover</span><span class="hl">3 ↓</span><span>▢</span></div></div>' },
+  { t: "Upload the zip here", b: "Come back to <b>My Pictures</b> and tap <b>Upload pictures</b>. Pick the .zip. You don't need to open it first. It becomes a folder with the same name.", d: '<div class="mk-main"><b>My Library</b><div class="mk-row"><span class="mk-btn hl">4 Upload pictures</span><span class="mk-btn2">From Canva</span></div><div class="mk-row"><span class="mk-chip">Favorites</span><span class="mk-chip on">Craft Supplies</span></div><div class="mk-grid"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div></div>' },
+  { t: "Name them", b: "Canva names every picture \"image\", so they come in with no name. Tap under a picture and type a name like <b>glue dots</b>, so it's easy to find later.", d: '<div class="mk-main"><b>Craft Supplies</b><div class="mk-grid big"><i class="on"><u class="hl">5 glue dots</u></i><i class="on"><u>name</u></i><i class="on"><u>name</u></i></div></div>' }
+];
 function canvaHelp() {
-  panel("Add pictures from Canva",
-    '<ol class="hint" style="font-size:15px;line-height:1.6;color:var(--ink)"><li>Open your design in Canva.</li><li>Tap <b>Share</b>, then <b>Download</b>.</li><li>For <b>File type</b> pick <b>PNG</b>. Turn on <b>Transparent background</b> if you have it.</li><li>To get one picture per page, leave <b>Select pages</b> on all pages. Canva gives you a .zip, so open it first.</li><li>Come back here and tap <b>Upload pictures</b>. You can pick many at once.</li></ol>' +
-    '<p class="hint">Use your own designs and photos. Canva\'s stock pictures and Pro elements can be printed in your designs, but Canva doesn\'t allow saving them as separate pictures to share.</p>');
+  var k = 0, el = panel("Add your Canva pictures", '<div id="cvBody"></div>');
+  function show() {
+    var s2 = CANVA_STEPS[k];
+    $("#cvBody", el).innerHTML = '<div class="hint">Step ' + (k + 1) + ' of ' + CANVA_STEPS.length + '</div><h3 style="margin:4px 0">' + s2.t + '</h3><div class="mk">' + s2.d + '</div><p style="margin:8px 0 10px">' + s2.b + '</p>' +
+      '<div class="row">' + (k ? '<button class="btn small" id="cvB">Back</button>' : "") + '<span style="flex:1"></span>' + (k < CANVA_STEPS.length - 1 ? '<button class="btn small main" id="cvN">Next</button>' : '<button class="btn small main" id="cvDone">Done</button>') + '</div>' +
+      (k === 0 ? '<p class="hint" style="margin-top:10px">Use pictures you made or have the rights to use. Pictures you add stay in your own library. They aren\'t posted on the public site.</p>' : "");
+    if ($("#cvB", el)) $("#cvB", el).onclick = function () { k--; show(); };
+    if ($("#cvN", el)) $("#cvN", el).onclick = function () { k++; show(); };
+    if ($("#cvDone", el)) $("#cvDone", el).onclick = function () { el._close(); };
+  }
+  show();
 }
 /* ---------- walkthrough: one step at a time, highlights where to tap ---------- */
 var TOUR = [
@@ -832,7 +898,7 @@ var TOUR = [
   { t: "Pick a library", b: "<b>All free</b> mixes them together. Tap <b>ARASAAC</b>, <b>Mulberry</b> or <b>OpenMoji</b> to see just one style.", el: ".srcs" },
   { t: "Keep the ones you like", b: "Tap the <b>star</b> on a picture to keep it in your library. Tap it again to take it out.", el: "#fsG" },
   { t: "Make folders", b: "Your pictures go into folders. Tap <b>+ New folder</b>, then tap its name to rename it. Drag folders to put them in order.", el: "#folders" },
-  { t: "Add your own", b: "<b>Upload pictures</b> adds photos from your phone or computer. <b>From Canva</b> shows how to bring in your Canva designs. <b>Add from a link</b> takes a picture's web address.", el: "#addOwn" },
+  { t: "Add your own", b: "<b>Upload pictures</b> adds photos from your phone or computer. <b>From Canva</b> walks you through downloading a Canva folder and uploading it here as one .zip. <b>Add from a link</b> takes a picture's web address.", el: "#addOwn" },
   { t: "Tidy up", b: "Drag pictures to move them. Tap a name to rename it. The small <b>×</b> removes a picture, and <b>Move…</b> sends it to another folder.", el: "#libG" },
   { t: "Use them in recipes", b: "In any recipe, tap a picture spot, then tap <b>My Library</b> to use your pictures.", el: '[data-tab="recipes"]' },
   { t: "Keep it on every device", b: "Open <b>Settings</b> to connect your Google Sheet, or download a backup. Then your library is the same on your phone and computer.", el: '[data-tab="settings"]' }
