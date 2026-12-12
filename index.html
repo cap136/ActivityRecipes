@@ -309,7 +309,7 @@ function cloud() { try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || "n
 function synced() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || "{}"); } catch (e) { return {}; } }
 function setSynced(m) { try { localStorage.setItem(SYNC_KEY, JSON.stringify(m)); } catch (e) {} }
 function callCloud(body) { var c = cloud(); body.key = c.key; return fetch(c.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); return j; }); }
-function settingsRec() { return { sets: D.sets, have: D.have, settings: D.settings, tags: D.tags, kinds: D.kinds, phrases: D.phrases || null, started: D.started }; }
+function settingsRec() { return { sets: D.sets, have: D.have, settings: D.settings, tags: D.tags, kinds: D.kinds, words: D.words || null, saved: D.saved || [], started: D.started }; }
 function h(o) { var s = JSON.stringify(o), x = 0; for (var i = 0; i < s.length; i++) { x = (x * 31 + s.charCodeAt(i)) | 0; } return x + ":" + s.length; }
 function pushSoon() { if (!cloud()) return; clearTimeout(pushT); pushT = setTimeout(push, 1500); }
 function push() {
@@ -335,7 +335,7 @@ function pull() {
     (j.items || []).forEach(function (it) {
       if ((D.deleted || []).indexOf(it.id) >= 0) return;
       var seen = m["t:" + it.id] || 0;
-      if (it.id === "_settings") { if (it.updated > seen) { var d = it.data || {}; D.sets = d.sets || D.sets; D.have = d.have || D.have; D.settings = Object.assign(D.settings, d.settings || {}); D.tags = d.tags || D.tags; D.kinds = d.kinds || D.kinds; if (d.phrases) D.phrases = d.phrases; if (d.started) D.started = 1; m._settings = h(settingsRec()); m["t:_settings"] = it.updated; changed = true; } return; }
+      if (it.id === "_settings") { if (it.updated > seen) { var d = it.data || {}; D.sets = d.sets || D.sets; D.have = d.have || D.have; D.settings = Object.assign(D.settings, d.settings || {}); D.tags = d.tags || D.tags; D.kinds = d.kinds || D.kinds; if (d.words) D.words = d.words; if (d.saved) D.saved = d.saved; if (d.started) D.started = 1; m._settings = h(settingsRec()); m["t:_settings"] = it.updated; changed = true; } return; }
       if (it.id === "_library") { if (it.updated > seen && !(m._library && m._library !== h(D.library))) { D.library = it.data; fix(D); m._library = h(D.library); m["t:_library"] = it.updated; changed = true; } return; }
       var i = D.recipes.findIndex(function (r) { return r.id === it.id; });
       var localDirty = i >= 0 && m[it.id] && m[it.id] !== h(D.recipes[i]);
@@ -745,126 +745,144 @@ function stepExtras(r, st) {
 }
 function caretPos(el) { var sel = getSelection(); if (!sel.rangeCount) return el.textContent.length; var rg = sel.getRangeAt(0).cloneRange(); rg.selectNodeContents(el); rg.setEnd(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset); return rg.toString().length; }
 function setCaret(el, pos) { var tn = el.firstChild; if (!tn) { el.appendChild(document.createTextNode("")); tn = el.firstChild; } var rg = document.createRange(); rg.setStart(tn, Math.min(pos, tn.length)); rg.collapse(true); var sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); }
-/* ---------- direction phrases: bubbles with ___ blanks you fill from the supplies ----------
-   types: [] = every recipe; otherwise only recipes with one of those type tags */
-var PHRASES0 = [
-  ["Get ___.", []], ["Wash your hands.", []], ["Put ___ on ___.", []], ["Put a small amount of ___ on ___.", []], ["Put a big amount of ___ in ___.", []],
-  ["Add ___ to ___.", []], ["Take 1 ___.", []], ["Wait ___ minutes.", []], ["Ask a grown-up to help with ___.", []], ["Show your ___ to a grown-up.", []], ["Clean up ___.", []], ["Throw away ___.", []],
-  ["Glue ___ on ___.", ["Craft"]], ["Cut out ___.", ["Craft"]], ["Cut along the line.", ["Craft"]], ["Color ___.", ["Craft"]], ["Paint ___.", ["Craft"]], ["Fold ___ in half.", ["Craft"]], ["Draw ___ on ___.", ["Craft"]], ["Tape ___ to ___.", ["Craft"]], ["Press ___ down.", ["Craft", "Sensory"]], ["Let it dry.", ["Craft", "Science"]],
-  ["Scoop 1 spoonful of ___ into ___.", ["Edible"]], ["Pour ___ into ___.", ["Edible", "Science", "Sensory"]], ["Stir ___.", ["Edible", "Science"]], ["Mix ___ and ___.", ["Edible", "Science", "Sensory"]], ["Spread ___ on ___.", ["Edible"]], ["Sprinkle ___ on top.", ["Edible", "Craft"]], ["Taste the ___.", ["Edible"]], ["Eat and enjoy!", ["Edible"]],
-  ["Fill ___ with ___.", ["Sensory", "Science"]], ["Shake the ___.", ["Sensory", "Science"]], ["Squeeze the ___.", ["Sensory"]], ["Feel the ___ with your hands.", ["Sensory"]],
-  ["Guess what will happen.", ["Science"]], ["Drop ___ into ___.", ["Science"]], ["Watch what happens.", ["Science"]], ["Measure ___.", ["Science", "Edible"]], ["Count the ___.", ["Science", "Activity", "Game"]],
-  ["Take turns with ___.", ["Game", "Activity"]], ["Roll the ___.", ["Game"]], ["Pick 1 ___.", ["Game", "Activity", "Life skill"]], ["Put ___ away.", ["Life skill", "Activity"]]
-];
-function phrases() { if (!D.phrases) D.phrases = PHRASES0.map(function (x) { return { t: x[0], types: x[1].slice() }; }); return D.phrases; }
-function phrasesFor(r) {
-  var ts = typesOf(r), fits = function (p) { return (p.types || []).some(function (t) { return ts.indexOf(t) > -1; }); };
-  var all = phrases().filter(function (p) { return p.t && (!(p.types || []).length || fits(p)); });
-  return all.filter(fits).concat(all.filter(function (p) { return !fits(p); })); /* this recipe's kind of phrases first */
+/* ---------- step builder: tap words one at a time, like a word predictor ----------
+   Glue → craft sticks → on → paper → .   The next bubbles are the ones that make sense next,
+   and the step's pictures build themselves as you go. Every word list can be edited. */
+var WORDS0 = {
+  actions: [["Put", []], ["Add", []], ["Get", []], ["Take", []], ["Give", []], ["Wash", []], ["Wait", []], ["Clean up", []], ["Throw away", []], ["Show", []],
+    ["Glue", ["Craft"]], ["Cut", ["Craft"]], ["Color", ["Craft"]], ["Paint", ["Craft"]], ["Draw", ["Craft"]], ["Fold", ["Craft"]], ["Tape", ["Craft"]], ["Stick", ["Craft"]], ["Press", ["Craft", "Sensory"]], ["Trace", ["Craft"]], ["Tear", ["Craft"]], ["Thread", ["Craft"]],
+    ["Scoop", ["Edible", "Sensory"]], ["Pour", ["Edible", "Science", "Sensory"]], ["Stir", ["Edible", "Science"]], ["Mix", ["Edible", "Science", "Sensory"]], ["Spread", ["Edible"]], ["Sprinkle", ["Edible", "Craft"]], ["Taste", ["Edible"]], ["Eat", ["Edible"]],
+    ["Fill", ["Sensory", "Science"]], ["Shake", ["Sensory", "Science"]], ["Squeeze", ["Sensory"]], ["Feel", ["Sensory"]], ["Drop", ["Science"]], ["Watch", ["Science"]], ["Measure", ["Science", "Edible"]], ["Count", ["Science", "Game", "Activity"]],
+    ["Roll", ["Game"]], ["Pick", ["Game", "Activity", "Life skill"]], ["Take turns with", ["Game", "Activity"]]],
+  amounts: ["1", "2", "3", "a small amount of", "a big amount of", "a little", "a lot of", "some", "1 spoonful of", "a handful of", "all of the", "the", "your"],
+  places: ["on", "onto", "in", "into", "on top of", "next to", "under", "around", "inside", "to", "with", "and"],
+  endings: ["together", "gently", "slowly", "all over", "until it is covered", "for 1 minute", "for 5 minutes", "in half"]
+};
+function words() {
+  if (!D.words) D.words = {};
+  ["actions", "amounts", "places", "endings"].forEach(function (k) { if (!D.words[k]) D.words[k] = k === "actions" ? WORDS0.actions.map(function (a) { return { w: a[0], types: a[1].slice() }; }) : WORDS0[k].slice(); });
+  return D.words;
 }
-function phraseHTML(t) { return esc(t).replace(/___/g, "<b>___</b>"); }
-function phraseEditor(after) {
-  phrases();
-  var el = panel("Direction phrases", '<p class="hint" style="margin-top:0">Tap a phrase to change it. Use ___ for a blank to fill with a supply. Tap types to show a phrase only on those recipes (none = every recipe). Drag ⋮⋮ to reorder.</p><div class="phl" id="phl"></div><div class="row" style="margin-top:8px"><button class="btn small" id="phNew">+ New phrase</button><span style="flex:1"></span><button class="btn small ghost" id="phReset">Reset to starter phrases</button></div>', after);
+function actionsFor(r) {
+  var ts = typesOf(r), fit = function (a) { return (a.types || []).some(function (t) { return ts.indexOf(t) > -1; }); };
+  var all = words().actions.filter(function (a) { return a.w && (!(a.types || []).length || fit(a)); });
+  return all.filter(fit).concat(all.filter(function (a) { return !fit(a); })).map(function (a) { return a.w; });
+}
+function wordsEditor(after) {
+  words();
+  var LABEL = { actions: "Action words (start a step)", amounts: "How much (after an action)", places: "Where / joining words (after a supply)", endings: "Endings (after a supply)" };
+  var el = panel("Step builder words", '<p class="hint" style="margin-top:0">These are the bubbles you tap to build a step. Tap a word to change it, × to remove, drag to reorder. For action words, tap types to show one first on those recipes.</p><div id="wl"></div><div class="row" style="margin-top:8px"><span style="flex:1"></span><button class="btn small ghost" id="wReset">Reset to starter words</button></div>', after);
   function draw() {
-    var L = $("#phl", el);
-    L.innerHTML = D.phrases.map(function (p, i) { return '<div class="phr" data-i="' + i + '"><span class="hd">⋮⋮</span><div class="pt" contenteditable data-ph="Type a direction, use ___ for blanks">' + esc(p.t) + '</div><button class="x" data-rm="' + i + '" title="Remove">×</button><div class="tys">' + TYPES.map(function (t) { return '<button data-ty="' + t + '" aria-pressed="' + ((p.types || []).indexOf(t) > -1) + '">' + esc(t) + '</button>'; }).join("") + '</div></div>'; }).join("");
-    $$(".phr", L).forEach(function (row) {
-      var p = D.phrases[+row.dataset.i], pt = $(".pt", row);
-      pt.onblur = function () { p.t = pt.innerText.replace(/\s+/g, " ").trim(); save(); };
-      pt.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); pt.blur(); } };
-      $$("[data-ty]", row).forEach(function (b) { b.onclick = function () { var t = b.dataset.ty; p.types = p.types || []; var k = p.types.indexOf(t); if (k > -1) p.types.splice(k, 1); else p.types.push(t); b.setAttribute("aria-pressed", k < 0); save(); }; });
-      $("[data-rm]", row).onclick = function () { D.phrases.splice(+row.dataset.i, 1); save(); draw(); };
+    var W = words();
+    $("#wl", el).innerHTML = Object.keys(LABEL).map(function (k) {
+      return '<h4 style="margin:10px 0 4px">' + LABEL[k] + '</h4><div class="phl" data-k="' + k + '">' + W[k].map(function (x, i) {
+        var w = k === "actions" ? x.w : x;
+        return '<div class="phr" data-i="' + i + '"><span class="hd">⋮⋮</span><div class="pt" contenteditable data-ph="word">' + esc(w) + '</div><button class="x" data-rm title="Remove">×</button>' +
+          (k === "actions" ? '<div class="tys">' + TYPES.map(function (t) { return '<button data-ty="' + t + '" aria-pressed="' + ((x.types || []).indexOf(t) > -1) + '">' + esc(t) + '</button>'; }).join("") + '</div>' : "") + '</div>';
+      }).join("") + '</div><button class="btn small" data-add="' + k + '" style="margin-top:4px">+ Add</button>';
+    }).join("");
+    $$(".phl", el).forEach(function (L) {
+      var k = L.dataset.k, list = W[k];
+      $$(".phr", L).forEach(function (row) {
+        var i = +row.dataset.i, pt = $(".pt", row);
+        pt.onblur = function () { var v = pt.innerText.replace(/\s+/g, " ").trim(); if (k === "actions") list[i].w = v; else list[i] = v; save(); };
+        pt.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); pt.blur(); } };
+        $("[data-rm]", row).onclick = function () { list.splice(i, 1); save(); draw(); };
+        $$("[data-ty]", row).forEach(function (b) { b.onclick = function () { var t = b.dataset.ty, ty = list[i].types = list[i].types || [], at = ty.indexOf(t); if (at > -1) ty.splice(at, 1); else ty.push(t); b.setAttribute("aria-pressed", at < 0); save(); }; });
+      });
+      if (window.Sortable) Sortable.create(L, { handle: ".hd", animation: 150, onEnd: function (e) { var m = list.splice(e.oldIndex, 1)[0]; list.splice(e.newIndex, 0, m); save(); draw(); } });
     });
-    if (window.Sortable) Sortable.create(L, { handle: ".hd", animation: 150, onEnd: function (e) { var m = D.phrases.splice(e.oldIndex, 1)[0]; D.phrases.splice(e.newIndex, 0, m); save(); draw(); } });
+    $$("[data-add]", el).forEach(function (b) { b.onclick = function () { var k = b.dataset.add; W[k].push(k === "actions" ? { w: "", types: [] } : ""); save(); draw(); var f = $$('.phl[data-k="' + k + '"] .pt', el).pop(); if (f) f.focus(); }; });
   }
-  $("#phNew", el).onclick = function () { D.phrases.unshift({ t: "", types: [] }); save(); draw(); var f = $(".pt", el); if (f) f.focus(); };
-  $("#phReset", el).onclick = function () { if (!confirm("Put back the starter phrases? Your own phrases will be removed.")) return; D.phrases = null; phrases(); save(); draw(); };
+  $("#wReset", el).onclick = function () { if (!confirm("Put back the starter words? Words you added or changed will be removed.")) return; D.words = null; words(); save(); draw(); };
   draw();
 }
 
-/* step words with each supply's picture sitting right where it is named (where the ___ was) */
-function stepWordsHTML(r, text) {
-  text = String(text || ""); var mode = D.settings.inlinePics || "both";
-  if (mode === "off" || !text) return esc(text);
-  var items = stepItems(r, { text: text }).filter(function (x) { return x.s.pic && x.s.pic.src; });
-  var out = "", at = 0;
-  items.forEach(function (x) {
-    var a = x.at - 1, m = text.slice(a).match(/^[\w'-]+(?:\s+[\w'-]+)*/), len = x.len;
-    var b = a + len; while (b < text.length && /[a-z]/i.test(text[b])) b++; /* finish the word (cups, papers) */
-    if (a < at) return;
-    out += esc(text.slice(at, a)).replace(/___/g, '<span class="iblank"></span>') + '<span class="iw' + (mode === "pic" ? " only" : "") + '"><img src="' + esc(x.s.pic.src) + '" alt="' + esc(text.slice(a, b)) + '"><span>' + esc(text.slice(a, b)) + '</span></span>';
-    at = b;
-  });
-  return out + esc(text.slice(at)).replace(/___/g, '<span class="iblank"></span>');
-}
-
 function stepSuggest(e, r, st) {
-  var stepEl = e.closest(".step"), bar = null;
+  var stepEl = e.closest(".step"), bar = null, pw = $(".pics", stepEl);
   function partial() { var txt = e.textContent, p = caretPos(e), m = txt.slice(0, p).match(/([A-Za-z][\w'-]*)$/); return { txt: txt, p: p, w: m ? m[1] : "" }; }
-  function selectBlank(from) {
-    var txt = e.textContent, k = txt.indexOf("___", from || 0); if (k < 0) k = txt.indexOf("___"); if (k < 0) return false;
-    var tn = e.firstChild, rg = document.createRange(); rg.setStart(tn, k); rg.setEnd(tn, k + 3); var sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); return true;
+  function endsWith(t, w) { w = w.toLowerCase(); return t === w || (t.slice(-w.length) === w && /\s/.test(t.charAt(t.length - w.length - 1))); }
+  /* what was the last thing added? decides what to offer next */
+  function stage(txt) {
+    var t = txt.toLowerCase().replace(/\s+$/, ""), W = words();
+    if (!t) return "start";
+    if (/[.!?]$/.test(t)) return "done";
+    var its = stepItems(r, { text: txt }), last = its[its.length - 1];
+    if (last && last.at - 1 + last.len >= t.length - 1) return "supply";
+    if (W.places.some(function (w) { return endsWith(t, w); })) return "place";
+    if (W.amounts.some(function (w) { return endsWith(t, w); })) return "amount";
+    if (W.endings.some(function (w) { return endsWith(t, w); })) return "ending";
+    if (words().actions.some(function (a) { return endsWith(t, a.w); })) return "action";
+    return "other";
   }
+  function bub(cls, data, label, img) { return '<button class="' + cls + '" ' + data + '>' + (img ? '<img src="' + esc(img) + '" alt="">' : "") + esc(label) + '</button>'; }
   function draw() {
-    var c = partial(), w = c.w.toLowerCase(), low = c.txt.toLowerCase(), blanks = c.txt.indexOf("___") > -1;
-    var list = (r.supplies || []).filter(function (s) { return s.name; });
-    var hits = w && !blanks ? list.filter(function (s) { return s.name.toLowerCase().split(/\s+/).some(function (x) { return x.indexOf(w) === 0; }) || s.name.toLowerCase().indexOf(w) === 0; }) : [];
-    var show = hits.length ? hits : list.slice().sort(function (a, b) { return (low.indexOf(a.name.toLowerCase()) > -1) - (low.indexOf(b.name.toLowerCase()) > -1); });
-    var phs = [], before = c.txt.slice(0, c.p - c.w.length).trim();
-    if (D.settings.phrases !== false && !blanks && !before) phs = phrasesFor(r).filter(function (p) { return !w || p.t.toLowerCase().indexOf(low.trim()) === 0; }).slice(0, w ? 8 : 14);
-    if (!show.length && !phs.length && !c.txt.trim()) return hide();
+    var c = partial(), w = c.w.toLowerCase(), base = c.w ? c.txt.slice(0, c.p - c.w.length) : c.txt.slice(0, c.p), stg = stage(base);
+    var on = D.settings.phrases !== false, W = words();
+    var sup = (r.supplies || []).filter(function (s) { return s.name; }), rows = [];
+    function match(x) { return !w || x.toLowerCase().split(/\s+/).some(function (p) { return p.indexOf(w) === 0; }) || x.toLowerCase().indexOf(w) === 0; }
+    function supRow() { var a = sup.filter(function (s) { return match(s.name); }); if (a.length) rows.push('<span class="lbl">Supplies:</span>' + a.map(function (s) { return bub("", 'data-sg="' + r.supplies.indexOf(s) + '"', s.name, s.pic && s.pic.src); }).join("")); }
+    function wordRow(lbl, list) { var a = list.filter(match); if (a.length) rows.push('<span class="lbl">' + lbl + '</span>' + a.map(function (x) { return bub("ph", 'data-w="' + esc(x) + '"', x); }).join("")); }
+    if (on) {
+      if (stg === "start") { wordRow("Start with:", actionsFor(r)); if ((D.saved || []).length && !w) rows.push('<span class="lbl">Saved:</span>' + D.saved.map(function (x, i) { return bub("ph", 'data-sv="' + i + '"', x); }).join("")); }
+      else if (stg === "action") { supRow(); wordRow("How much:", W.amounts); }
+      else if (stg === "amount") { supRow(); }
+      else if (stg === "supply") { wordRow("Then:", W.places); wordRow("Or end:", W.endings.concat(["."])); }
+      else if (stg === "place") { supRow(); wordRow("", ["the", "your"]); }
+      else if (stg === "ending") { wordRow("Then:", [".", "and"].concat(W.places.filter(function (x) { return x !== "and"; }).slice(0, 4))); }
+      else if (stg === "done") rows.push('<button class="ph" data-next>+ Next step</button>');
+      else { supRow(); wordRow("", W.places.concat(["."])); }
+    } else if (stg !== "start") supRow();
+    if (!rows.length && !c.txt.trim()) return hide();
     if (!bar) { bar = document.createElement("div"); bar.className = "sbar noembed"; stepEl.appendChild(bar); }
-    var h = "";
-    if (phs.length) h += '<span class="lbl">Phrases:</span>' + phs.map(function (p) { return '<button class="ph" data-ph="' + esc(p.t) + '">' + phraseHTML(p.t) + '</button>'; }).join("") + '<span class="brk"></span>';
-    if (show.length) h += '<span class="lbl">' + (blanks ? "Fill the blank:" : hits.length ? "Pick:" : "Supplies:") + '</span>' + show.map(function (s, i) { return '<button data-sg="' + r.supplies.indexOf(s) + '"' + ((hits.length || blanks) && !i ? ' class="hit"' : "") + '>' + (s.pic && s.pic.src ? '<img src="' + esc(s.pic.src) + '" alt="">' : '<span class="nopic"></span>') + esc(s.name) + '</button>'; }).join("");
-    h += '<span style="flex:1"></span>' + (c.txt.trim() && !blanks ? '<button class="mini" data-save>Save as phrase</button>' : "") + (D.settings.phrases !== false ? '<button class="mini" data-edit>Edit phrases</button>' : "");
-    bar.innerHTML = h;
-    $$("[data-sg]", bar).forEach(function (b) { b.onpointerdown = function (ev) { ev.preventDefault(); insert(r.supplies[+b.dataset.sg]); }; });
-    $$("[data-ph]", bar).forEach(function (b) { b.onpointerdown = function (ev) { ev.preventDefault(); usePhrase(b.dataset.ph); }; });
-    var sv = $("[data-save]", bar); if (sv) sv.onpointerdown = function (ev) { ev.preventDefault(); savePhrase(); };
-    var ed = $("[data-edit]", bar); if (ed) ed.onpointerdown = function (ev) { ev.preventDefault(); e.blur(); setTimeout(function () { phraseEditor(); }, 300); };
+    bar.innerHTML = rows.join('<span class="brk"></span>') + '<span class="brk"></span><span style="flex:1"></span>' +
+      (c.txt.trim() ? '<button class="mini" data-back title="Take off the last word">Undo word</button>' : "") +
+      (c.txt.trim() && on ? '<button class="mini" data-save>Save this step</button>' : "") + (on ? '<button class="mini" data-edit>Edit words</button>' : "");
+    var first = $("[data-sg],[data-w]", bar); if (first && w) first.classList.add("hit");
+    $$("[data-sg]", bar).forEach(function (b) { b.onpointerdown = function (ev) { ev.preventDefault(); var s = r.supplies[+b.dataset.sg]; add(s.name, true, s); }; });
+    $$("[data-w]", bar).forEach(function (b) { b.onpointerdown = function (ev) { ev.preventDefault(); add(b.dataset.w); }; });
+    $$("[data-sv]", bar).forEach(function (b) { b.onpointerdown = function (ev) { ev.preventDefault(); e.textContent = D.saved[+b.dataset.sv]; setCaret(e, e.textContent.length); commit(); }; });
+    var nx = $("[data-next]", bar); if (nx) nx.onpointerdown = function (ev) { ev.preventDefault(); commit(); r.steps.splice(r.steps.indexOf(st) + 1, 0, { id: uid(), text: "", pics: [] }); save(); render(); var all = $$("[data-st]"), f = all[r.steps.indexOf(st) + 1]; if (f) f.focus(); };
+    var bk = $("[data-back]", bar); if (bk) bk.onpointerdown = function (ev) { ev.preventDefault(); undo(); };
+    var sv = $("[data-save]", bar); if (sv) sv.onpointerdown = function (ev) { ev.preventDefault(); var t = e.textContent.trim(); D.saved = D.saved || []; if (D.saved.indexOf(t) < 0) D.saved.unshift(t); save(); sv.textContent = "Saved"; };
+    var ed = $("[data-edit]", bar); if (ed) ed.onpointerdown = function (ev) { ev.preventDefault(); e.blur(); setTimeout(function () { wordsEditor(); }, 300); };
   }
   function hide() { if (bar) { bar.remove(); bar = null; } }
+  var job = 0;
+  function pics() {
+    if (st.autoPics === false && (st.pics || []).length) return; /* you set these pictures yourself, leave them */
+    if (!st.text) { st.pics = []; st.joins = []; if (pw) pw.innerHTML = comboHTML(st); return; }
+    var mine = ++job; combineStep(r, st).then(function () { if (mine !== job) return; st.autoPics = true; if (pw) pw.innerHTML = comboHTML(st); });
+  }
   function commit() { st.text = e.textContent.trim(); save(); }
-  function usePhrase(t) {
-    var c = partial(), after = c.txt.slice(c.p).trim();
-    e.textContent = t + (after ? " " + after : ""); commit();
-    if (!selectBlank(0)) setCaret(e, t.length);
-    draw();
+  /* add a word (or a supply) where the cursor is, finishing a word you started typing */
+  function add(word, isSupply, s) {
+    var c = partial(), start = c.p - c.w.length, before = c.txt.slice(0, start), after = c.txt.slice(c.p);
+    if (word === ".") { before = before.replace(/\s+$/, ""); e.textContent = before + "." + after; setCaret(e, before.length + 1); commit(); pics(); draw(); return; }
+    if (before.trim()) word = /^[A-Z][a-z]/.test(word) && !isSupply ? word.charAt(0).toLowerCase() + word.slice(1) : (isSupply ? word.charAt(0).toLowerCase() + word.slice(1) : word);
+    else word = word.charAt(0).toUpperCase() + word.slice(1);
+    if (before && !/\s$/.test(before)) before += " ";
+    var add2 = word + " ";
+    e.textContent = before + add2 + after.replace(/^\s+/, ""); setCaret(e, (before + add2).length);
+    commit(); if (isSupply || !before.trim()) pics(); draw();
   }
-  function savePhrase() {
-    var t = e.textContent.trim(); (r.supplies || []).forEach(function (s) { if (s.name) t = t.replace(new RegExp(s.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig"), "___"); });
-    phrases().unshift({ t: t, types: typesOf(r).slice() }); save();
-    var sv = $("[data-save]", bar); if (sv) { sv.textContent = "Saved"; sv.disabled = true; }
-  }
-  function insert(s) {
-    var c = partial(), name = s.name, txt = c.txt;
-    var sel = getSelection(), selTxt = sel.rangeCount ? sel.toString() : "";
-    var k = selTxt === "___" ? c.p - 3 : txt.indexOf("___", Math.max(0, c.p - 3)); if (k < 0) k = txt.indexOf("___");
-    if (k > -1) {
-      if (k > 0) name = name.charAt(0).toLowerCase() + name.slice(1);
-      e.textContent = txt.slice(0, k) + name + txt.slice(k + 3); commit();
-      if (!selectBlank(k + name.length)) setCaret(e, k + name.length);
-    } else {
-      var start = c.p - c.w.length, before = txt.slice(0, start), after = txt.slice(c.p);
-      if (before.trim() || after.trim()) name = name.charAt(0).toLowerCase() + name.slice(1);
-      if (before && !/\s$/.test(before)) before += " ";
-      var add = name + (after && !/^[\s.,!?]/.test(after) ? " " : "");
-      e.textContent = before + add + after; commit(); setCaret(e, (before + add).length);
+  function undo() {
+    var t = e.textContent.replace(/\s+$/, ""), W = words(), cut = -1;
+    if (/[.!?]$/.test(t)) cut = t.length - 1;
+    else {
+      var cands = (r.supplies || []).map(function (s) { return s.name; }).concat(W.amounts, W.places, W.endings, W.actions.map(function (a) { return a.w; }));
+      cands.sort(function (a, b) { return b.length - a.length; }).some(function (x) { if (x && endsWith(t.toLowerCase(), x.toLowerCase())) { cut = t.length - x.length; return true; } });
+      if (cut < 0) { var m = t.match(/\S+$/); cut = m ? t.length - m[0].length : 0; }
     }
-    var pw = $(".pics", stepEl);
-    if ((st.pics || []).length <= 1 && stepItems(r, st).length > 1) combineStep(r, st).then(function () { if (pw) pw.innerHTML = comboHTML(st); });
-    else if (!(st.pics || []).length && s.pic && s.pic.src) { st.pics = [{ src: s.pic.src }]; if (pw) pw.innerHTML = comboHTML(st); }
-    draw();
+    e.textContent = t.slice(0, cut).replace(/\s+$/, "") + (cut > 0 ? " " : ""); setCaret(e, e.textContent.length); commit(); pics(); draw();
   }
   var tv = stepEl.querySelector(".txtv");
   if (tv) tv.addEventListener("click", function () { stepEl.classList.add("editing"); e.focus(); setCaret(e, e.textContent.length); });
-  e.addEventListener("focus", function () { stepEl.classList.add("editing"); draw(); });
+  e.addEventListener("focus", function () { stepEl.classList.add("editing"); setTimeout(draw, 0); });
   e.addEventListener("blur", function () { setTimeout(function () { if (document.activeElement === e) return; stepEl.classList.remove("editing"); if (tv) { tv.innerHTML = stepWordsHTML(r, e.textContent.trim()); e.classList.toggle("hasv", !!e.textContent.trim()); } }, 160); });
   e.addEventListener("input", draw);
   e.addEventListener("keyup", function (ev) { if (/Arrow|Home|End/.test(ev.key)) draw(); });
-  e.addEventListener("keydown", function (ev) { if (ev.key === "Tab" && bar) { var hb = $(".hit", bar); if (hb) { ev.preventDefault(); insert(r.supplies[+hb.dataset.sg]); } } });
+  e.addEventListener("keydown", function (ev) { if (ev.key === "Tab" && bar) { var hb = $(".hit", bar); if (hb) { ev.preventDefault(); hb.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true })); } } });
   e.addEventListener("blur", function () { setTimeout(hide, 150); });
 }
 
@@ -892,7 +910,7 @@ function joinWord(between) {
 }
 function combineStep(r, st) {
   var t = " " + String(st.text || "").toLowerCase() + " ", items = stepItems(r, st).slice(0, 3);
-  var verb = ACTIONS.find(function (v) { return new RegExp("\\b" + v + "(s|ed|ing)?\\b").test(t); });
+  var verb = (typeof words === "function" ? words().actions.map(function (a) { return String(a.w || "").toLowerCase(); }).filter(Boolean) : []).concat(ACTIONS).find(function (v) { return new RegExp("\\b" + v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(s|ed|ing)?\\b").test(t); });
   var verbAt = verb ? t.search(new RegExp("\\b" + verb)) : -1;
   var jobs = [];
   if (verb && (!items.length || verbAt < items[0].at)) jobs.push(autoPic(verb).then(function (p) { return p ? { src: p.src } : null; }));
@@ -940,7 +958,7 @@ function wirePicDrag(r) {
       var old = st.pics || [], oj = st.joins || [];
       var np = $$(".pics .cp", el).map(function (c) { try { return JSON.parse(c.dataset.p); } catch (e) { return null; } }).filter(Boolean).slice(0, 4);
       var nj = np.slice(1).map(function (p, k) { var a = old.findIndex(function (o) { return o.src === np[k].src; }), b = old.findIndex(function (o) { return o.src === p.src; }); return a > -1 && b === a + 1 && oj[a] != null ? oj[a] : "+"; });
-      st.pics = np; st.joins = nj;
+      if (JSON.stringify(np) !== JSON.stringify(old)) st.autoPics = false; st.pics = np; st.joins = nj;
     });
     save(); render();
   }
@@ -964,9 +982,10 @@ function stepPicClick(ev, r, st, el) {
   var b = ev.target.closest("button,.cp,.pic"); if (!b) return;
   function redraw() { save(); $(".pics", el).innerHTML = comboHTML(st); }
   st.pics = st.pics || []; st.joins = st.joins || [];
+  if (!b.hasAttribute("data-combine")) st.autoPics = false;
   if (b.dataset.rmpi != null) { var i = +b.dataset.rmpi; st.pics.splice(i, 1); st.joins.splice(Math.max(0, i - 1), 1); return redraw(); }
   if (b.dataset.ji != null) { var k = +b.dataset.ji, cur = st.joins[k] == null ? "+" : st.joins[k], opts = JOINS.concat([""]); st.joins[k] = opts[(opts.indexOf(cur) + 1) % opts.length]; return redraw(); }
-  if (b.hasAttribute("data-combine")) { b.textContent = "Working…"; combineStep(r, st).then(redraw); return; }
+  if (b.hasAttribute("data-combine")) { b.textContent = "Working…"; combineStep(r, st).then(function () { st.autoPics = true; redraw(); }); return; }
   if (b.hasAttribute("data-addpic")) { if (st.pics.length >= 4) { alert("A step can have up to 4 pictures."); return; } pickPicture(null, stepKeyword(st, r), function (p) { if (p) { if (st.pics.length) st.joins.push("+"); st.pics.push(p); } save(); render(); }, stepExtras(r, st)); return; }
   var cp = ev.target.closest(".cp"), idx = cp ? +cp.dataset.pi : 0;
   pickPicture(st.pics[idx], stepKeyword(st, r), function (p) { if (p) st.pics[idx] = p; else if (st.pics.length) { st.pics.splice(idx, 1); st.joins.splice(Math.max(0, idx - 1), 1); } save(); render(); }, stepExtras(r, st));
@@ -1404,7 +1423,7 @@ function settingsView(A) {
     '<p><b>School / program</b>: <span contenteditable data-k="school" data-ph="School name" class="chip">' + esc(S.school) + '</span></p>' +
     '<p><label><input type="checkbox" id="emo"' + (S.emoji ? " checked" : "") + '> Show emojis on recipe types</label></p>' +
     '<p><label>Pictures in step words <select id="ipOn">' + [["both", "picture + word"], ["pic", "picture only"], ["off", "off"]].map(function (o) { return '<option value="' + o[0] + '"' + ((S.inlinePics || "both") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select></label></p>' +
-    '<p><label><input type="checkbox" id="phOn"' + (S.phrases !== false ? " checked" : "") + '> Show direction phrase bubbles when typing steps</label> <button class="btn small ghost" id="phEd">Edit phrases</button></p>' +
+    '<p><label><input type="checkbox" id="phOn"' + (S.phrases !== false ? " checked" : "") + '> Show the step builder bubbles (tap words to build a step)</label> <button class="btn small ghost" id="phEd">Edit words</button></p>' +
     '<h3>Keep in Google Sheet</h3><p class="hint">Saves every recipe, set and setting to the "Activity Recipes" tab of your Craft &amp; Activity Planner, so your phone and computer match.</p>' +
     (cloud() ? '<p><b>Connected.</b> <span class="hint">' + esc(syncMsg) + '</span></p><div class="row"><button class="btn" id="syncNow">Sync now</button><button class="btn ghost" id="disc">Disconnect</button></div>'
       : '<div class="row"><input class="search" id="cu" placeholder="Web app link (https://script.google.com/macros/s/.../exec)"><input class="search" id="ck" placeholder="Key" style="max-width:220px"><button class="btn main" id="conn">Connect</button></div>') +
@@ -1419,7 +1438,7 @@ function settingsView(A) {
   $("#emo").onchange = function (e) { S.emoji = e.target.checked; save(); };
   $("#phOn").onchange = function (e) { S.phrases = e.target.checked; save(); };
   $("#ipOn").onchange = function (e) { S.inlinePics = e.target.value; save(); };
-  $("#phEd").onclick = function () { phraseEditor(); };
+  $("#phEd").onclick = function () { wordsEditor(); };
   $("#dl").onclick = function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: "application/json" })); a.download = "activity-recipes-backup.json"; a.click(); };
   $("#ul").onchange = function (e) { var f = e.target.files[0]; if (!f) return; f.text().then(function (t) { try { var n = fix(JSON.parse(t)); var ids = new Set(D.recipes.map(function (r) { return r.id; })); n.recipes.forEach(function (r) { if (!ids.has(r.id)) D.recipes.push(r); }); n.sets.forEach(function (s) { if (!D.sets.some(function (x) { return x.id === s.id; })) D.sets.push(s); }); save(); alert("Backup added."); render(); } catch (err) { alert("That file isn't an Activity Recipes backup."); } }); };
 }
