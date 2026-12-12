@@ -463,6 +463,22 @@ function addFiles(files, folderId, progress) {
   }, Promise.resolve()).then(function () { save(); return added; });
 }
 
+/* turns a pasted link into a link that shows the picture itself:
+   Google Drive share links, Dropbox links and Google Images results all work */
+function picLink(u) {
+  u = String(u || "").trim(); if (!u) return "";
+  if (/^http:\/\//i.test(u)) u = "https://" + u.slice(7);
+  if (!/^https:\/\//i.test(u)) u = "https://" + u;
+  var m = u.match(/[?&]imgurl=([^&]+)/); if (m) { try { u = decodeURIComponent(m[1]); } catch (e) {} }
+  m = u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]+)/) || u.match(/drive\.google\.com\/.*[?&]id=([\w-]+)/);
+  if (m) return "https://drive.google.com/thumbnail?id=" + m[1] + "&sz=w1000";
+  if (/dropbox\.com/.test(u)) return u.replace(/[?&]dl=0/, "").replace(/([?&])raw=0/, "$1").replace(/\?$/, "") + (u.indexOf("?") > -1 && !/[?&]dl=0/.test(u) ? "&" : "?") + "raw=1";
+  return u;
+}
+/* checks the link really shows a picture before using it */
+function testPic(src) { return new Promise(function (ok) { var im = new Image(), t = setTimeout(function () { ok(false); }, 12000); im.onload = function () { clearTimeout(t); ok(true); }; im.onerror = function () { clearTimeout(t); ok(false); }; im.src = src; }); }
+function linkName(u) { try { var n = decodeURIComponent(new URL(u).pathname.split("/").pop()); return /drive\.google|thumbnail/.test(u) ? "" : cleanName(n); } catch (e) { return ""; } }
+
 /* ---------- floating, draggable, shrinkable panel ---------- */
 function panel(title, bodyHTML, onClose) {
   closePanels();
@@ -480,11 +496,11 @@ function panel(title, bodyHTML, onClose) {
 }
 function closePanels() { $$(".panel").forEach(function (p) { p.remove(); }); }
 
-/* picture picker: symbols, Visuals Album, upload/camera, then crop/zoom */
+/* picture picker: symbols, Visuals Album, upload/camera, link, then crop/zoom */
 function pickPicture(start, query, cb) {
   var cur = start && start.src ? Object.assign({}, start) : null;
   var el = panel("Choose a picture",
-    '<div class="row"><button class="chip" data-t="sym" aria-pressed="true">Free pictures</button><button class="chip" data-t="lib" aria-pressed="false">My Library</button><button class="chip" data-t="alb" aria-pressed="false">Visuals Album</button><button class="chip" data-t="up" aria-pressed="false">Upload / camera</button></div><div id="pkBody" style="margin-top:10px"></div>' +
+    '<div class="row"><button class="chip" data-t="sym" aria-pressed="true">Free pictures</button><button class="chip" data-t="lib" aria-pressed="false">My Library</button><button class="chip" data-t="alb" aria-pressed="false">Visuals Album</button><button class="chip" data-t="up" aria-pressed="false">Upload / camera</button><button class="chip" data-t="url" aria-pressed="false">Paste a link</button></div><div id="pkBody" style="margin-top:10px"></div>' +
     '<div id="pkCrop" style="display:none;text-align:center"><div class="crop" id="cropBox"><img id="cropImg" alt=""></div><div class="row" style="justify-content:center"><span class="hint">Zoom</span><input type="range" id="cropZ" min="1" max="3" step="0.05"> </div><p class="hint">Drag the picture to move it. Changes save when you tap off this box.</p><div class="row" style="justify-content:center"><button class="btn small ghost" id="pkClear">Remove picture</button></div></div>',
     function () { cb(cur); });
   function tab(t) {
@@ -501,6 +517,23 @@ function pickPicture(start, query, cb) {
     } else if (t === "alb") {
       if (window.TDAlbum) { B.innerHTML = '<div id="albBox"></div>'; TDAlbum.mount($("#albBox", B), function (src) { choose({ src: src }); }, { query: keyword(query), big: true }); }
       else B.innerHTML = '<p class="hint">The Visuals Album from Teacher Dash could not load.</p>';
+    } else if (t === "url") {
+      B.innerHTML = '<div class="row"><input class="search" id="pkU" type="url" inputmode="url" placeholder="Paste a picture link (https://...)"><button class="btn small main" id="pkUGo">Use it</button></div>' +
+        '<p class="hint" id="pkUMsg">Works with picture links, Google Drive share links (set to "Anyone with the link"), Dropbox links and Google Images results. It is kept in My Library under My uploads.</p>';
+      var U = $("#pkU", B), M = $("#pkUMsg", B);
+      function useLink() {
+        var src = picLink(U.value); if (!src) { U.focus(); return; }
+        M.textContent = "Checking the link…";
+        testPic(src).then(function (good) {
+          if (!good) { M.textContent = "That link didn't show a picture. Try right-clicking the picture and choosing Copy Image Address, or check a Drive file is shared with Anyone with the link."; return; }
+          M.textContent = "Added.";
+          libAdd({ src: src, name: linkName(src), source: "link" }, "uploads"); choose({ src: src });
+        });
+      }
+      $("#pkUGo", B).onclick = useLink;
+      U.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); useLink(); } };
+      U.onpaste = function () { setTimeout(useLink, 0); };
+      setTimeout(function () { U.focus(); }, 30);
     } else {
       B.innerHTML = '<label class="btn main" style="display:inline-block">Choose a photo or take one<input type="file" accept="image/*" id="pkF" hidden></label><p class="hint">Photos you add here are kept in My Library under My uploads, so you can use them again.</p>';
       $("#pkF", B).onchange = function (e) {
@@ -859,7 +892,7 @@ function picsView(A) {
   $("#newF").onclick = function () { var f = { id: uid(), name: "New folder", items: [] }; L.folders.push(f); view.libFolder = f.id; save(); render(); var n = $('[data-f="' + f.id + '"] .fname'); if (n) { n.focus(); document.execCommand && document.execCommand("selectAll"); } };
   $("#upF").onchange = function (e) { var m = $("#upMsg"); m.textContent = "Adding pictures…"; addFiles(e.target.files, F.id, function (n) { m.textContent = "Added " + n + "…"; }).then(function (n) { view.libQ = $("#fsQ").value; render(); }).catch(function () { m.textContent = "That file couldn't be opened. Try a .zip from Canva or picture files."; }); };
   $("#canva").onclick = canvaHelp;
-  $("#byLink").onclick = function () { var u = prompt("Paste a link to a picture (it should end in .png, .jpg, .svg or .gif):"); if (!u) return; if (!/^https:\/\//.test(u)) { alert("That link needs to start with https://"); return; } libAdd({ src: u.trim(), name: "", source: "link" }, F.id); render(); };
+  $("#byLink").onclick = function () { var u = prompt("Paste a picture link (picture links, Google Drive share links, Dropbox links and Google Images results all work):"); if (!u) return; var src = picLink(u); testPic(src).then(function (good) { if (!good) { alert("That link didn't show a picture. Try right-clicking the picture and choosing Copy Image Address, or check a Drive file is shared with Anyone with the link."); return; } libAdd({ src: src, name: linkName(src), source: "link" }, F.id); view.libQ = $("#fsQ").value; render(); }); };
   $$("[data-rm]").forEach(function (b) { b.onclick = function () { F.items = F.items.filter(function (it) { return it.id !== b.dataset.rm; }); save(); render(); }; });
   $$("[data-mv]").forEach(function (s) { s.onchange = function () { if (!s.value) return; var it = F.items.find(function (x) { return x.id === s.dataset.mv; }); F.items = F.items.filter(function (x) { return x !== it; }); libFolder(s.value).items.unshift(it); save(); render(); }; });
   $$(".lit").forEach(function (el) { var n = $(".lname", el); n.onblur = function () { var it = F.items.find(function (x) { return x.id === el.dataset.id; }); if (it) { it.name = n.innerText.trim(); save(); } }; });
