@@ -126,6 +126,28 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .iblank{display:inline-block;width:2.4em;height:2.4em;border:2px dashed #bbb;border-radius:8px;vertical-align:middle;margin:2px 3px}
 .page .rs .t .iw img{width:2.2em;height:2.2em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .page .rs .t .iblank{border-color:#999}
+.panel.stepbox{width:min(720px,96vw)}
+.sp-pics{display:flex;align-items:center;gap:6px;min-height:70px;padding:6px;border:2px dashed var(--line);border-radius:12px;margin-bottom:10px;flex-wrap:wrap}
+.sp-pics img{width:64px;height:64px;object-fit:contain}
+.sp-pics .j{font-weight:800}
+.tiles{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:58px;padding:8px;border:2px solid var(--line);border-radius:12px;background:#fbfaff}
+.tiles:empty:before{content:"Tap a word below to start, or drag one here.";color:#aaa;font-size:14px}
+.tile{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-height:40px;padding:4px 10px;border:2px solid var(--line);border-radius:10px;background:#fff;font-size:17px;font-weight:600;cursor:grab;user-select:none;touch-action:none}
+.tile img{width:40px;height:40px;object-fit:contain}
+.tile span{font-size:13px}
+.tile.supply{border-color:#c9b8f5}
+.tile.action{background:#fff7e6;border-color:#f0c36b}
+.tile.place{background:#eef7ff;border-color:#9cc8f0}
+.tile.punct{min-width:24px;padding:4px 6px;font-weight:900}
+.tile.sel{outline:3px solid var(--accent);outline-offset:1px}
+.tile .tx{position:absolute;top:-9px;right:-9px;width:20px;height:20px;border-radius:50%;border:none;background:var(--warn);color:#fff;font-size:12px;font-weight:900;padding:0;line-height:1;display:none}
+.tile.sel .tx{display:block}
+.tile [contenteditable]{outline:none;border-bottom:2px dotted var(--accent);min-width:20px}
+.sp-bub{margin-top:10px}
+.sp-bub .sbar{border-top:none;padding-top:0}
+.sp-foot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.sp-type{width:100%;margin-top:8px;font:inherit;font-size:16px;padding:8px;border:2px solid var(--line);border-radius:10px}
+.txt[contenteditable=false],.txtv{cursor:pointer}
 .sbar{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:6px;border-top:1px dashed var(--line)}
 .sbar .lbl{font-size:12px;color:var(--muted);font-weight:700}
 .sbar button{display:inline-flex;align-items:center;gap:4px;border:2px solid var(--line);background:#fff;border-radius:99px;padding:2px 9px 2px 3px;font-size:13px;font-weight:700}
@@ -814,6 +836,150 @@ function wordsEditor(after) {
   draw();
 }
 
+/* ---------- step box: the sentence as word tiles you can drag, like the Timeline Builder ----------
+   Dragging a tile moves the word, and the sentence and pictures re-snap, the way steps renumber. */
+function wordKind(t) {
+  var W = words(), l = t.toLowerCase();
+  if (/^[.!?,]$/.test(t)) return "punct";
+  if (W.actions.some(function (a) { return String(a.w || "").toLowerCase() === l; })) return "action";
+  if (W.places.some(function (x) { return x.toLowerCase() === l; })) return "place";
+  if (W.amounts.some(function (x) { return x.toLowerCase() === l; })) return "amount";
+  if (W.endings.some(function (x) { return x.toLowerCase() === l; })) return "ending";
+  return "word";
+}
+function tokenize(r, text) {
+  text = String(text || ""); var low = text.toLowerCase(), out = [], i = 0, W = words();
+  var sups = (r.supplies || []).filter(function (s) { return s.name; }).map(function (s) { return { s: s, n: s.name.toLowerCase() }; }).sort(function (a, b) { return b.n.length - a.n.length; });
+  var multi = W.actions.map(function (a) { return String(a.w || ""); }).concat(W.amounts, W.places, W.endings).filter(function (x) { return /\s/.test(x); }).map(function (x) { return x.toLowerCase(); }).sort(function (a, b) { return b.length - a.length; });
+  var items = stepItems(r, { text: text });
+  function boundary(k) { return k >= low.length || /[\s.,!?]/.test(low[k]); }
+  while (i < text.length) {
+    if (/\s/.test(text[i])) { i++; continue; }
+    var it = items.find(function (x) { return x.at - 1 === i; });
+    if (it) { var e = i + it.len; while (e < text.length && /[a-z]/i.test(text[e])) e++; out.push({ t: text.slice(i, e), k: "supply", s: it.s }); i = e; continue; }
+    var sp = sups.find(function (x) { return low.substr(i, x.n.length) === x.n && boundary(i + x.n.length); });
+    if (sp) { out.push({ t: text.substr(i, sp.n.length), k: "supply", s: sp.s }); i += sp.n.length; continue; }
+    var mw = multi.find(function (x) { return low.substr(i, x.length) === x && boundary(i + x.length); });
+    if (mw) { var t2 = text.substr(i, mw.length); out.push({ t: t2, k: wordKind(t2) }); i += mw.length; continue; }
+    if (/[.!?,]/.test(text[i])) { out.push({ t: text[i], k: "punct" }); i++; continue; }
+    var m = text.slice(i).match(/^[^\s.!?,]+/); out.push({ t: m[0], k: wordKind(m[0]) }); i += m[0].length;
+  }
+  return out;
+}
+function joinTokens(toks) {
+  var s = "";
+  toks.forEach(function (o, i) {
+    var t = String(o.t || "").trim(); if (!t) return;
+    if (!s) t = t.charAt(0).toUpperCase() + t.slice(1);
+    else if (o.k === "supply" || o.k === "action") t = t.charAt(0).toLowerCase() + t.slice(1);
+    s += (s && !/^[.!?,]$/.test(t) ? " " : "") + t;
+  });
+  return s;
+}
+function openStepPanel(r, idx) {
+  var st = r.steps[idx]; if (!st) return;
+  var sel = -1, typing = false, job = 0;
+  var el = panel("Step " + (idx + 1), '<div class="sp-pics" id="spPics"></div><div class="tiles" id="tiles"></div>' +
+    '<p class="hint" style="margin:6px 0 0">Drag a tile to move it. Drag a bubble in to put a word in a spot. Tap a tile to add words after it; tap it again to change the word. × takes it out.</p>' +
+    '<div class="sp-bub" id="spBub"></div><div id="spTypeBox"></div>' +
+    '<div class="sp-foot"><button class="btn small ghost" id="spUndo">Undo</button><button class="btn small ghost" id="spType">Type instead</button><button class="btn small ghost" id="spSave">Save this step</button><button class="btn small ghost" id="spWords">Edit words</button><span style="flex:1"></span>' +
+    '<button class="btn small" id="spPrev"' + (idx ? "" : " disabled") + '>◀ Step ' + idx + '</button><button class="btn small" id="spNext">' + (idx < r.steps.length - 1 ? "Step " + (idx + 2) + " ▶" : "+ Next step") + '</button></div>', function () { done(); });
+  el.classList.add("stepbox");
+  var hist = [st.text];
+  function toks() { return tokenize(r, st.text); }
+  function row() { return $('.step[data-i="' + idx + '"]'); }
+  function refreshRow() { var rw = row(); if (!rw) return; var pw = $(".pics", rw); if (pw) pw.innerHTML = comboHTML(st); var tv = $(".txtv", rw); if (tv) tv.innerHTML = stepWordsHTML(r, st.text); var tx = $(".txt", rw); if (tx) { tx.textContent = st.text; tx.classList.toggle("hasv", !!st.text && D.settings.inlinePics !== "off"); } }
+  function drawPics() { $("#spPics", el).innerHTML = (st.pics || []).length ? comboPrint(st) : '<span class="hint">Pictures show up here as you add words.</span>'; }
+  function pics() {
+    if (st.autoPics === false && (st.pics || []).length) { drawPics(); return; }
+    if (!st.text) { st.pics = []; st.joins = []; drawPics(); refreshRow(); return; }
+    var mine = ++job; combineStep(r, st).then(function () { if (mine !== job) return; st.autoPics = true; drawPics(); refreshRow(); });
+  }
+  function setText(t, keepHist) { if (!keepHist && t !== st.text) hist.push(st.text); st.text = t; save(); draw(); pics(); refreshRow(); }
+  function tileHTML(o, i) {
+    var img = o.k === "supply" && o.s && o.s.pic && o.s.pic.src ? '<img src="' + esc(o.s.pic.src) + '" alt="">' : "";
+    return '<div class="tile ' + o.k + (i === sel ? " sel" : "") + '" data-i="' + i + '" data-t="' + esc(o.t) + '">' + img + (img ? '<span>' + esc(o.t) + '</span>' : esc(o.t)) + '<button class="tx" title="Take out">×</button></div>';
+  }
+  function fromDOM() {
+    return $$("#tiles > *", el).map(function (n) {
+      if (n.dataset.t != null) return { t: n.dataset.t, k: n.classList.contains("supply") ? "supply" : "word" };
+      if (n.dataset.sg != null) { var s = r.supplies[+n.dataset.sg]; return { t: s.name, k: "supply" }; }
+      if (n.dataset.w != null) return { t: n.dataset.w, k: wordKind(n.dataset.w) };
+      return null;
+    }).filter(Boolean);
+  }
+  function draw() {
+    var T = toks(); if (sel >= T.length) sel = T.length - 1;
+    $("#tiles", el).innerHTML = T.map(tileHTML).join("");
+    $$("#tiles .tile", el).forEach(function (n) {
+      var i = +n.dataset.i;
+      n.onclick = function (ev) {
+        if (ev.target.classList.contains("tx")) { var T2 = toks(); T2.splice(i, 1); sel = Math.min(i - 1, T2.length - 1); setText(joinTokens(T2)); return; }
+        if (sel === i && !n.querySelector("[contenteditable]")) { editTile(n, i); return; }
+        sel = sel === i ? -1 : i; draw();
+      };
+    });
+    bubbles();
+  }
+  function editTile(n, i) {
+    var T = toks(), lab = n.querySelector("span") || n; lab.setAttribute("contenteditable", "true"); lab.textContent = T[i].t; lab.focus();
+    var rg = document.createRange(); rg.selectNodeContents(lab); var sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+    lab.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); lab.blur(); } };
+    lab.onblur = function () { var v = lab.textContent.trim(); if (v) T[i].t = v; else T.splice(i, 1); setText(joinTokens(T)); };
+  }
+  /* what makes sense next, based on the tile just before where the word goes */
+  function stageAt(T, at) {
+    var prev = T[at]; if (!prev) return T.length ? "after-start" : "start";
+    if (prev.k === "punct") return /[.!?]/.test(prev.t) ? "done" : "word";
+    return prev.k === "supply" ? "supply" : prev.k;
+  }
+  function bubbles() {
+    var T = toks(), at = sel >= 0 ? sel : T.length - 1, stg = stageAt(T, at), W = words(), rows = [];
+    var sup = (r.supplies || []).filter(function (x) { return x.name; });
+    function supRow() { if (sup.length) rows.push('<span class="lbl">Supplies:</span>' + sup.map(function (x) { return '<button data-sg="' + r.supplies.indexOf(x) + '">' + (x.pic && x.pic.src ? '<img src="' + esc(x.pic.src) + '" alt="">' : "") + esc(x.name) + '</button>'; }).join("")); }
+    function wordRow(lbl, list) { if (list.length) rows.push('<span class="lbl">' + lbl + '</span>' + list.map(function (x) { return '<button class="ph" data-w="' + esc(x) + '">' + esc(x) + '</button>'; }).join("")); }
+    if (stg === "start") { wordRow("Start with:", actionsFor(r)); if ((D.saved || []).length) rows.push('<span class="lbl">Saved:</span>' + D.saved.map(function (x, i) { return '<button class="ph" data-sv="' + i + '">' + esc(x) + '</button>'; }).join("")); }
+    else if (stg === "action") { supRow(); wordRow("How much:", W.amounts); }
+    else if (stg === "amount") { supRow(); }
+    else if (stg === "supply") { wordRow("Then:", W.places); wordRow("Or end:", W.endings.concat(["."])); }
+    else if (stg === "place") { supRow(); wordRow("", ["the", "your"]); }
+    else if (stg === "ending") { wordRow("Then:", [".", "and"].concat(W.places.filter(function (x) { return x !== "and"; }).slice(0, 4))); }
+    else if (stg === "done") { rows.push('<span class="hint">This step is done. Use the button at the bottom for the next step, or tap a tile to add more.</span>'); }
+    else { supRow(); wordRow("", W.places.concat(["."])); }
+    if (stg !== "start") wordRow("More:", actionsFor(r).slice(0, 8));
+    var B = $("#spBub", el); B.innerHTML = rows.map(function (h) { return '<div class="sbar">' + h + '</div>'; }).join("");
+    $$("[data-sg],[data-w]", B).forEach(function (b) { b.onclick = function () { insert(b.dataset.sg != null ? { t: r.supplies[+b.dataset.sg].name, k: "supply" } : { t: b.dataset.w, k: wordKind(b.dataset.w) }); }; });
+    $$("[data-sv]", B).forEach(function (b) { b.onclick = function () { setText(D.saved[+b.dataset.sv]); }; });
+    if (window.Sortable) $$(".sbar", B).forEach(function (bar) { Sortable.create(bar, { group: { name: "tiles", pull: "clone", put: false }, sort: false, draggable: "[data-sg],[data-w]", delay: 120, delayOnTouchOnly: true }); });
+  }
+  function insert(o) { var T = toks(), at = sel >= 0 ? sel + 1 : T.length; T.splice(at, 0, o); sel = at; setText(joinTokens(T)); }
+  if (window.Sortable) Sortable.create($("#tiles", el), { group: { name: "tiles", put: true }, animation: 150, delay: 120, delayOnTouchOnly: true, filter: ".tx,[contenteditable]", preventOnFilter: false,
+    onEnd: function (e) { if (e.oldIndex !== e.newIndex) { sel = e.newIndex; setText(joinTokens(fromDOM())); } },
+    onAdd: function (e) { sel = e.newIndex; setText(joinTokens(fromDOM())); } });
+  $("#spUndo", el).onclick = function () { if (hist.length > 1 || hist[0] !== st.text) { var t = hist.pop(); if (t === st.text && hist.length) t = hist.pop(); sel = -1; setText(t == null ? "" : t, true); } };
+  $("#spType", el).onclick = function () {
+    typing = !typing; var box = $("#spTypeBox", el);
+    if (!typing) { box.innerHTML = ""; return; }
+    box.innerHTML = '<input class="sp-type" id="spTypeIn" value="' + esc(st.text) + '" placeholder="Type the step">';
+    var inp = $("#spTypeIn", el); inp.focus(); inp.onchange = inp.onblur = function () { if (inp.value.trim() !== st.text) setText(inp.value.trim()); };
+    inp.onkeydown = function (e) { if (e.key === "Enter") inp.blur(); };
+  };
+  $("#spSave", el).onclick = function () { if (!st.text) return; D.saved = D.saved || []; if (D.saved.indexOf(st.text) < 0) D.saved.unshift(st.text); save(); this.textContent = "Saved"; };
+  $("#spWords", el).onclick = function () { done(); wordsEditor(function () { render(); openStepPanel(r, idx); }); };
+  $("#spPrev", el).onclick = function () { if (idx > 0) { done(); render(); openStepPanel(r, idx - 1); } };
+  $("#spNext", el).onclick = function () { done(); if (idx >= r.steps.length - 1) r.steps.push({ id: uid(), text: "", pics: [] }); save(); render(); openStepPanel(r, idx + 1); };
+  var closed = false;
+  function done() { if (closed) return; closed = true; document.removeEventListener("pointerdown", off, true); save(); }
+  function off(e) {
+    if (el.contains(e.target) || e.target.closest(".panel")) return;
+    var other = e.target.closest(".step"), oi = other ? +other.dataset.i : -1, onText = !!e.target.closest("[data-st],.txtv");
+    done(); el.remove(); render();
+    if (onText && oi > -1) { e.preventDefault(); openStepPanel(r, oi); } /* tapped another step: open that one */
+  }
+  setTimeout(function () { document.addEventListener("pointerdown", off, true); }, 50);
+  draw(); drawPics();
+}
+
 function stepSuggest(e, r, st) {
   var stepEl = e.closest(".step"), bar = null, pw = $(".pics", stepEl);
   function partial() { var txt = e.textContent, p = caretPos(e), m = txt.slice(0, p).match(/([A-Za-z][\w'-]*)$/); return { txt: txt, p: p, w: m ? m[1] : "" }; }
@@ -1101,7 +1267,11 @@ function editor(A, r) {
     var st = r.steps[+el.dataset.i];
     $(".pics", el).onclick = function (ev) { if (EMBED) return; stepPicClick(ev, r, st, el); };
   });
-  if (!EMBED) $$("[data-st]", A).forEach(function (e) { stepSuggest(e, r, r.steps[+e.dataset.st]); });
+  if (!EMBED) $$("[data-st]", A).forEach(function (e) {
+    var i = +e.dataset.st, stEl = e.closest(".step"), tv = stEl.querySelector(".txtv");
+    e.setAttribute("contenteditable", "false");
+    e.onclick = function () { openStepPanel(r, i); }; if (tv) tv.onclick = function () { openStepPanel(r, i); };
+  });
   $$("[data-st]", A).forEach(function (e) { e.onblur = function () { var st = r.steps[+e.dataset.st]; var was = st.text; st.text = e.innerText.trim(); save(); if (st.text && !(st.pics || []).length && stepItems(r, st).length > 1) { combineStep(r, st).then(render); return; }
     if (!was && st.text && !(st.pics || []).length) autoPic(stepKeyword(st, r)).then(function (p) { if (p) { st.pics = [{ src: p.src }]; save(); render(); } }); }; e.onkeydown = function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); e.blur(); } }; });
   $$("[data-del-st]", A).forEach(function (b) { b.onclick = function () { r.steps.splice(+b.dataset.delSt, 1); save(); render(); }; });
@@ -1119,7 +1289,7 @@ function editor(A, r) {
     function add() { var n = $("#ns", el).value.trim(); if (!n) return; var s = { id: uid(), name: n, qty: parseQty($("#na", el).value), unit: $("#nu", el).value.trim(), per: nper, shop: guessShop(n) }; syncAmt(s); r.supplies.push(s); save(); el.remove(); render(); autoPic(n).then(function (p) { if (p) { s.pic = { src: p.src }; save(); render(); } }); }
     $("#nadd", el).onclick = add; $("#ns", el).onkeydown = $("#na", el).onkeydown = $("#nu", el).onkeydown = function (e) { if (e.key === "Enter") add(); };
   };
-  $("#addStep").onclick = function () { r.steps.push({ id: uid(), text: "", pics: [] }); save(); render(); var t = $$("[data-st]"); t[t.length - 1].focus(); };
+  $("#addStep").onclick = function () { r.steps.push({ id: uid(), text: "", pics: [] }); save(); render(); openStepPanel(r, r.steps.length - 1); };
   $("#useBtn").onclick = function (e) { tagPicker(e.target.parentNode, r, function () { $("#uses").innerHTML = (r.uses || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") || '<span class="muted">nothing yet</span>'; }); };
   $("#auto").onclick = function () { this.textContent = "Finding pictures…"; fillPictures(r, render); };
   $("#link").onclick = function () { linkPanel(r); };
