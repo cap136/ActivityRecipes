@@ -280,6 +280,10 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function $(s, el) { return (el || document).querySelector(s); }
 function $$(s, el) { return Array.from((el || document).querySelectorAll(s)); }
+/* a recipe can have more than one type tag; the first one picked sets its color */
+function typesOf(r) { return r.types && r.types.length ? r.types : (r.type ? [r.type] : []); }
+function hasType(r, t) { return typesOf(r).indexOf(t) > -1; }
+function typesLabel(r) { return typesOf(r).map(typeLabel).join(", "); }
 function typeLabel(t) { return (D.settings.emoji && TYPE_EMOJI[t] ? TYPE_EMOJI[t] + " " : "") + t; }
 
 /* times: hours + minutes once they reach an hour */
@@ -647,7 +651,7 @@ function render() { nav(); closePanels(); var A = $("#app"); if (view.open) retu
 /* ============ RECIPES LIST ============ */
 function listView(A) {
   var q = view.q.toLowerCase();
-  var mine = D.recipes.filter(function (r) { return (!view.type || r.type === view.type) && (!q || (r.title + " " + (r.uses || []).join(" ")).toLowerCase().indexOf(q) >= 0); });
+  var mine = D.recipes.filter(function (r) { return (!view.type || hasType(r, view.type)) && (!q || (r.title + " " + (r.uses || []).join(" ")).toLowerCase().indexOf(q) >= 0); });
   var bank = BANK.filter(function (a) { return !D.recipes.some(function (r) { return r.plannerId === a.id || r.title.toLowerCase() === a.name.toLowerCase(); }) && (!view.type || (SECTION2TYPE[a.section] || "Activity") === view.type) && (!view.sec || a.section === view.sec) && (!q || (a.name + " " + a.supplies.join(" ")).toLowerCase().indexOf(q) >= 0); });
   var secs = Array.from(new Set(BANK.map(function (a) { return a.section; })));
   A.innerHTML = '<div class="row"><input class="search" id="q" placeholder="Search recipes, activities, supplies" value="' + esc(view.q) + '"><button class="btn main" id="new">New recipe</button></div>' +
@@ -667,7 +671,7 @@ function listView(A) {
 }
 function card(r) {
   var pics = (r.supplies || []).filter(function (s) { return s.pic && s.pic.src; }).slice(0, 4).map(function (s) { return '<img src="' + esc(s.pic.src) + '" alt="">'; }).join("");
-  return '<div class="card" data-rid="' + r.id + '" style="border-top:6px solid ' + (TYPE_COLOR[r.type] || "#999") + '"><h3>' + esc(r.title) + '</h3><div class="meta">' + esc(typeLabel(r.type)) + (r.time ? " · " + esc(fmtTime(r.time)) : "") + ' · ' + (r.steps || []).length + ' steps</div>' + (pics ? '<div class="thumbs">' + pics + '</div>' : "") + '<div>' + (r.uses || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div></div>';
+  return '<div class="card" data-rid="' + r.id + '" style="border-top:6px solid ' + (TYPE_COLOR[r.type] || "#999") + '"><h3>' + esc(r.title) + '</h3><div class="meta">' + esc(typesLabel(r)) + (r.time ? " · " + esc(fmtTime(r.time)) : "") + ' · ' + (r.steps || []).length + ' steps</div>' + (pics ? '<div class="thumbs">' + pics + '</div>' : "") + '<div>' + (r.uses || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div></div>';
 }
 function openRecipe(r, fill) { view.open = r; location.hash = "r=" + r.id; render(); if (fill) fillPictures(r, function () { if (view.open === r) render(); }); }
 
@@ -677,7 +681,7 @@ function editor(A, r) {
   A.innerHTML = '<div class="row ednav"><button class="btn ghost" id="back">← All recipes</button><span style="flex:1"></span><button class="btn ghost" id="auto">Fill missing pictures</button><button class="btn ghost" id="link">Copy link</button><button class="btn main" id="pr">Print…</button></div>' +
     '<div class="ed" style="border-top:8px solid ' + col + '">' +
     '<div class="title" contenteditable data-f="title" data-ph="Recipe name">' + esc(r.title) + '</div>' +
-    '<div class="row noembed" style="margin-top:6px">' + TYPES.map(function (t) { return '<button class="chip" data-settype="' + t + '" aria-pressed="' + (r.type === t) + '">' + typeLabel(t) + '</button>'; }).join("") + '</div>' +
+    '<div class="row noembed" style="margin-top:6px">' + TYPES.map(function (t) { return '<button class="chip" data-settype="' + t + '" aria-pressed="' + hasType(r, t) + '" title="Tap to add or remove">' + typeLabel(t) + '</button>'; }).join("") + '</div>' +
     '<div class="metabar"><label>Time <span contenteditable data-f="time" data-ph="20–30 minutes">' + esc(r.time) + '</span></label><span class="muted">' + esc(/hr/.test(fmtTime(r.time)) ? "(" + fmtTime(r.time) + ")" : "") + '</span><label>Group <span contenteditable data-f="group" data-ph="1–10">' + esc(r.group) + '</span></label><label>Ages <span contenteditable data-f="ages" data-ph="5+">' + esc(r.ages) + '</span></label>' + (r.source ? '<span class="muted">' + esc(r.source) + '</span>' : "") + '</div>' +
     '<div class="row noembed" style="margin-top:10px"><b>Use with:</b> <span id="uses">' + ((r.uses || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") || '<span class="muted">nothing yet</span>') + '</span><span class="tagbox"><button class="btn small ghost" id="useBtn">Pick…</button></span></div>' +
     '<div class="sec"><h3>Ingredients &amp; Supplies <button class="btn small ghost noembed" id="addSup">+ Add</button></h3><div class="supplies" id="sups">' +
@@ -693,7 +697,9 @@ function editor(A, r) {
   if (EMBED) $$("[contenteditable]", A).forEach(function (e) { e.removeAttribute("contenteditable"); });
   $("#back").onclick = function () { view.open = null; history.replaceState(null, "", location.pathname + location.search); render(); };
   $$("[data-f]", A).forEach(function (e) { e.onblur = function () { r[e.dataset.f] = e.innerText.trim(); save(); if (e.dataset.f === "time") render(); }; });
-  $$("[data-settype]", A).forEach(function (b) { b.onclick = function () { r.type = b.dataset.settype; save(); render(); }; });
+  $$("[data-settype]", A).forEach(function (b) { b.onclick = function () { var t = b.dataset.settype, ts = typesOf(r).slice(), i = ts.indexOf(t);
+    if (i > -1) { if (ts.length === 1) return; ts.splice(i, 1); } else ts.push(t);
+    r.types = ts; r.type = ts[0]; save(); render(); }; });
   $$(".sup", A).forEach(function (el) {
     var s = r.supplies[+el.dataset.i];
     $$("[data-s]", el).forEach(function (f) {
@@ -822,9 +828,9 @@ function pageRecipe(r) {
   var avail = 9.1 * 96 - 70 - supRows * 112 - 40;
   var rh = Math.max(70, Math.min(170 * ss, avail / n)), fs = Math.max(13, Math.min(24, rh / 5.2));
   return '<div class="page" style="--pc:' + (TYPE_COLOR[r.type] || "#a68bff") + ';--cols:' + D.settings.cols + ';--rh:' + rh + 'px;--fs:' + fs + 'px"><div class="band" style="border-radius:6px">' + esc(r.title) + '</div>' +
-    '<div class="box"><div class="boxh">' + ((r.type === "Edible") ? "Ingredients & Supplies" : "Supplies") + "" + '</div><div class="ing">' +
+    '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Ingredients & Supplies" : "Supplies") + "" + '</div><div class="ing">' +
     (r.supplies || []).map(function (s) { return '<div>' + imgTag(s.pic) + esc(s.name) + (amtLine(s) ? '<br><span style="font-weight:600;font-size:11px">' + esc(amtLine(s)) + '</span>' : "") + '</div>'; }).join("") + '</div></div>' +
-    '<div class="box"><div class="boxh">' + (r.type === "Edible" ? "Recipe" : "Directions") + '</div>' + (r.steps || []).map(function (st, i) { return '<div class="rs"><div class="n">' + (i + 1) + '</div><div class="p">' + ((st.pics || []).length ? st.pics.map(function (p) { return imgTag(p); }).join("") : "") + '</div><div class="t">' + esc(st.text) + '</div></div>'; }).join("") + '</div>' + foot() + '</div>';
+    '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Recipe" : "Directions") + '</div>' + (r.steps || []).map(function (st, i) { return '<div class="rs"><div class="n">' + (i + 1) + '</div><div class="p">' + ((st.pics || []).length ? st.pics.map(function (p) { return imgTag(p); }).join("") : "") + '</div><div class="t">' + esc(st.text) + '</div></div>'; }).join("") + '</div>' + foot() + '</div>';
 }
 function pageCards(r) {
   var per = view.cpp || 4, out = "", st = r.steps || [];
@@ -841,9 +847,9 @@ function pageReflect(r, set) {
   var ds = DESCRIBERS[r.type] || DESCRIBERS._;
   function firstPic(x) { var p = (x.supplies || []).find(function (s) { return s.pic && s.pic.src; }); var st = (x.steps || []).slice().reverse().find(function (s) { return (s.pics || [])[0]; }); return (st && st.pics[0]) || (p && p.pic); }
   var food = (r.supplies || []).filter(function (s) { return /Fridge|Pantry/.test(s.shop); }), tools = (r.supplies || []).filter(function (s) { return !/Fridge|Pantry/.test(s.shop); });
-  if (r.type !== "Edible") { tools = r.supplies || []; food = []; }
+  if (!hasType(r, "Edible")) { tools = r.supplies || []; food = []; }
   function mini(list) { return '<div class="mini">' + list.slice(0, 9).map(function (s) { return '<div>' + imgTag(s.pic) + esc(s.name) + '</div>'; }).join("") + '</div>'; }
-  return '<div class="page"><div class="hd">' + (r.type === "Edible" ? "Visual Recipe Reflection" : "Activity Reflection") + '</div>' +
+  return '<div class="page"><div class="hd">' + (hasType(r, "Edible") ? "Visual Recipe Reflection" : "Activity Reflection") + '</div>' +
     '<div class="box" style="margin-top:8px"><div class="boxh">Name: ______________________</div></div>' +
     '<div class="box"><div class="boxh">Today we made:</div><div class="choices">' + choices.map(function (x) { return '<div>' + imgTag(firstPic(x)) + esc(x.title) + '</div>'; }).join("") + '</div></div>' +
     '<div class="cols2"><div class="box"><div class="boxh">We used these ' + (food.length ? "supplies" : "things") + ':</div>' + mini(tools) + '</div>' +
@@ -920,13 +926,13 @@ function pageShop(rs, name, donate) {
   var g = shopList(rs), groups = SHOP.filter(function (k) { return g[k]; });
   if (groups.indexOf("Other") < 0 && groups.length < 4) groups.push("Other");
   while (groups.length < 4 || groups.length % 2) groups.push("");
-  return '<div class="page">' + (donate ? '<div class="hd" style="display:flex;justify-content:space-between;align-items:center;font-size:28px"><span>' + esc(rs.some(function (r) { return r.type === "Edible"; }) ? "Cooking Donations" : "Activity Donations") + '</span><span style="background:#fff;color:#111;font-size:11px;border-radius:6px;padding:4px 8px;width:2.2in;height:.45in;text-align:left">STUDENT NAME</span></div><p style="font-size:16px;font-weight:700;margin:10px 4px">Donations help us stock up for our ' + esc(name) + ' activities! Please check anything you can send in:</p>'
+  return '<div class="page">' + (donate ? '<div class="hd" style="display:flex;justify-content:space-between;align-items:center;font-size:28px"><span>' + esc(rs.some(function (r) { return hasType(r, "Edible"); }) ? "Cooking Donations" : "Activity Donations") + '</span><span style="background:#fff;color:#111;font-size:11px;border-radius:6px;padding:4px 8px;width:2.2in;height:.45in;text-align:left">STUDENT NAME</span></div><p style="font-size:16px;font-weight:700;margin:10px 4px">Donations help us stock up for our ' + esc(name) + ' activities! Please check anything you can send in:</p>'
     : '<div class="hd">Shopping List</div><div style="text-align:center;font-family:Fredoka;font-size:24px;margin:6px 0">' + esc(name) + ' · class of ' + D.settings.classSize + '</div>') +
     '<div class="shop">' + groups.map(function (k) { var items = g[k] ? Object.keys(g[k]).map(function (x) { return g[k][x]; }) : []; return '<div><div class="boxh">' + esc(k || "") + '</div><ul>' + items.map(function (it) { var a = [fmtQty(it.qty), it.unit].join(" ").trim(); return '<li>' + (a ? esc(a) + " " : "") + esc(it.name) + (it.per ? " <small>(" + esc([fmtQty(it.each), it.unit].join(" ").trim()) + " each)</small>" : "") + '</li>'; }).join("") + '</ul></div>'; }).join("") + '</div>' +
     (donate ? '<p style="font-size:17px;margin-top:14px">Please send donated items by: <b>' + (esc(D.settings.returnBy) || "____________________") + '</b> &nbsp; Thank you!</p>' : "") + foot() + '</div>';
 }
 function pageLetter(rs) {
-  var edible = rs.some(function (r) { return r.type === "Edible"; }), names = {};
+  var edible = rs.some(function (r) { return hasType(r, "Edible"); }), names = {};
   rs.forEach(function (r) { (r.supplies || []).forEach(function (s) { if (!edible || /Fridge|Pantry/.test(s.shop)) names[s.name.toLowerCase()] = s.name; }); });
   var list = Object.keys(names).map(function (k) { return names[k]; });
   return '<div class="page"><div class="letter"><p><b>Dear Families,</b></p><p style="text-indent:40px">' + (edible ? "Following a recipe helps us practice reading, math, following directions and everyday life skills!" : "Hands-on activities help us practice following directions, fine motor skills, working together and trying new things!") + '</p>' +

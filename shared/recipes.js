@@ -34,10 +34,10 @@
     var Q = "";
     function draw() {
       var all = list(), q = Q.toLowerCase();
-      var show = all.filter(function (r) { return !q || (r.title + " " + (r.type || "") + " " + (r.tags || []).join(" ") + " " + (r.uses || []).join(" ")).toLowerCase().indexOf(q) >= 0; });
+      var show = all.filter(function (r) { return !q || (r.title + " " + (r.types || [r.type || ""]).join(" ") + " " + (r.tags || []).join(" ") + " " + (r.uses || []).join(" ")).toLowerCase().indexOf(q) >= 0; });
       el.innerHTML = '<div style="font-family:inherit"><input type="search" placeholder="Search activity recipes" value="' + esc(Q) + '" style="width:100%;min-height:38px;border:2px solid #222;border-radius:10px;padding:4px 10px;font:inherit">' +
         (all.length ? '<div style="display:grid;gap:6px;margin-top:8px;max-height:46vh;overflow:auto">' + show.map(function (r) {
-          return '<button data-id="' + esc(r.id) + '" style="text-align:left;border:2px solid #ddd;background:#fff;border-radius:10px;padding:8px;cursor:pointer;font:inherit"><b>' + esc(r.title) + '</b><br><small>' + esc(r.type || "") + (r.steps ? " · " + r.steps.length + " steps" : "") + '</small></button>';
+          return '<button data-id="' + esc(r.id) + '" style="text-align:left;border:2px solid #ddd;background:#fff;border-radius:10px;padding:8px;cursor:pointer;font:inherit"><b>' + esc(r.title) + '</b><br><small>' + esc((r.types && r.types.length ? r.types : [r.type || ""]).join(", ")) + (r.steps ? " · " + r.steps.length + " steps" : "") + '</small></button>';
         }).join("") + '</div>' : '<p>No recipes on this device yet. <a href="' + BASE + '" target="_blank" rel="noopener">Open Activity Recipes</a></p>') + '</div>';
       var s = el.querySelector("input"); s.oninput = function () { Q = s.value; var p = s.selectionStart; draw(); var n = el.querySelector("input"); n.focus(); n.setSelectionRange(p, p); };
       el.querySelectorAll("[data-id]").forEach(function (b) { b.onclick = function () { var r = get(b.dataset.id); if (r && onPick) onPick(r, url(r.id)); }; });
