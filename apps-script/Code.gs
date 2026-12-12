@@ -52,7 +52,7 @@ function handle(p) {
       var byId = {}; all.forEach(function (x) { byId[x.id] = x; });
       (p.items || []).forEach(function (it) {
         var json = JSON.stringify(it.data), parts = [];
-        for (var i = 0; i < json.length; i += CHUNK) parts.push(json.slice(i, i + CHUNK));
+        for (var i = 0; i < json.length; i += CHUNK) parts.push("'" + json.slice(i, i + CHUNK));
         var d = it.data || {}, row = [it.id, d.title || (it.id === "_settings" ? "(settings, sets and supplies you have)" : ""), d.type || "", (d.uses || []).join(", "), (d.steps || []).length || "", it.updated || Date.now()].concat(parts);
         var r = byId[it.id] ? byId[it.id].row : sh.getLastRow() + 1;
         var old = sh.getLastColumn(); if (old > row.length) sh.getRange(r, row.length + 1, 1, old - row.length).clearContent();
