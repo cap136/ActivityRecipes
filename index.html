@@ -100,6 +100,16 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .cx:hover{opacity:1;background:var(--warn);color:#fff}
 .jn{border:2px dashed var(--line);background:#fff;border-radius:8px;min-width:30px;padding:2px 5px;font-weight:800;font-size:13px;color:#555}
 .jn:hover{border-color:var(--accent);color:var(--accent)}
+.ptray{position:sticky;top:0;z-index:5;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:10px}
+.ptray .lbl{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px;display:flex;gap:8px;align-items:center}
+.ptray .tl{display:flex;gap:6px;overflow-x:auto;min-height:62px;align-items:center;padding-bottom:2px}
+.ptray .cp{flex:none;cursor:grab}
+.ptray .cp .pic{width:58px;height:58px}
+.ptray .cp span{display:block;font-size:10px;text-align:center;max-width:58px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ptray.drop{border-color:var(--warn);background:#fff3ec}
+.step .pics .cp{cursor:grab}
+.step .pics.over{outline:3px dashed var(--accent);outline-offset:3px;border-radius:10px}
+.sortable-ghost{opacity:.35}
 .ptools{display:flex;flex-direction:column;gap:4px;margin-left:2px}
 .ptools button{border:1.5px solid var(--line);background:#fff;border-radius:8px;font-size:11px;font-weight:700;padding:2px 6px;color:#666;white-space:nowrap}
 .ptools button:hover{border-color:var(--accent);color:var(--accent)}
@@ -790,8 +800,46 @@ function joinLabel(j) { return j === "" ? "·" : j; }
 function comboHTML(st) {
   var ps = st.pics || [];
   var tools = '<div class="ptools noembed"><button data-addpic title="Add another picture to this step">+ pic</button><button data-combine title="Build pictures from the words in this step">Combine</button></div>';
-  if (ps.length <= 1) return picHTML(ps[0]) + tools;
-  return ps.map(function (p, i) { return (i ? '<button class="jn noembed" data-ji="' + (i - 1) + '" title="Tap to change">' + esc(joinLabel((st.joins || [])[i - 1] == null ? "+" : st.joins[i - 1])) + '</button>' : "") + '<div class="cp" data-pi="' + i + '">' + picHTML(p) + '<button class="cx noembed" data-rmpi="' + i + '" title="Remove">×</button></div>'; }).join("") + tools;
+  if (!ps.length) return picHTML(null) + tools;
+  return ps.map(function (p, i) { return (i ? '<button class="jn noembed" data-ji="' + (i - 1) + '" title="Tap to change">' + esc(joinLabel((st.joins || [])[i - 1] == null ? "+" : st.joins[i - 1])) + '</button>' : "") + '<div class="cp" data-pi="' + i + '" data-p="' + esc(JSON.stringify(p)) + '">' + picHTML(p) + (ps.length > 1 ? '<button class="cx noembed" data-rmpi="' + i + '" title="Remove">×</button>' : "") + '</div>'; }).join("") + tools;
+}
+/* picture tray (like the planner's "No date yet" tray): drag pictures onto steps,
+   between steps, or back onto the tray to take them off a step */
+function trayPics(r) {
+  var seen = {}, out = [];
+  function add(p, name) { if (!p || !p.src || seen[p.src]) return; seen[p.src] = 1; out.push({ p: { src: p.src }, name: name || "" }); }
+  (r.supplies || []).forEach(function (s) { add(s.pic, s.name); });
+  (r.tray || []).forEach(function (x) { add(x, x.name); });
+  (r.steps || []).forEach(function (st) { (st.pics || []).forEach(function (p) { add(p, ""); }); });
+  return out;
+}
+function trayHTML(r) {
+  return '<div class="ptray noembed" id="ptray"><div class="lbl">Picture tray: drag a picture onto a step. Drag one back here to take it off. <button class="btn small ghost" id="trayAdd" style="margin-left:auto">+ Add picture</button></div><div class="tl" id="trayList">' +
+    trayPics(r).map(function (x) { return '<div class="cp" data-p="' + esc(JSON.stringify(x.p)) + '">' + picHTML(x.p) + '<span>' + esc(x.name) + '</span></div>'; }).join("") + '</div></div>';
+}
+function wirePicDrag(r) {
+  var tray = $("#trayList"); if (!tray) return;
+  function sync() {
+    $$(".step").forEach(function (el) {
+      var st = r.steps[+el.dataset.i]; if (!st) return;
+      var old = st.pics || [], oj = st.joins || [];
+      var np = $$(".pics .cp", el).map(function (c) { try { return JSON.parse(c.dataset.p); } catch (e) { return null; } }).filter(Boolean).slice(0, 4);
+      var nj = np.slice(1).map(function (p, k) { var a = old.findIndex(function (o) { return o.src === np[k].src; }), b = old.findIndex(function (o) { return o.src === p.src; }); return a > -1 && b === a + 1 && oj[a] != null ? oj[a] : "+"; });
+      st.pics = np; st.joins = nj;
+    });
+    save(); render();
+  }
+  var opts = { animation: 150, delay: 120, delayOnTouchOnly: true, draggable: ".cp", filter: ".cx,.jn,.ptools,.ptools button", preventOnFilter: false };
+  Sortable.create(tray, Object.assign({}, opts, { group: { name: "pics", pull: "clone", put: true }, sort: false,
+    onAdd: function (e) { e.item.remove(); },
+    onStart: function () { $("#ptray").classList.remove("drop"); },
+    onEnd: function (e) { if (e.to !== tray) sync(); } }));
+  $$(".step .pics").forEach(function (box) {
+    Sortable.create(box, Object.assign({}, opts, { group: { name: "pics", pull: true, put: function (to) { return to.el.querySelectorAll(".cp").length < 4; } },
+      onStart: function () { $("#ptray").classList.add("drop"); },
+      onEnd: function () { $("#ptray").classList.remove("drop"); sync(); } }));
+  });
+  $("#trayAdd").onclick = function () { pickPicture(null, r.title, function (p) { if (p) { r.tray = r.tray || []; r.tray.push({ src: p.src }); save(); render(); } }); };
 }
 function comboPrint(st) {
   var ps = st.pics || [];
@@ -863,7 +911,7 @@ function editor(A, r) {
       '<div class="kinds" style="position:relative">' + (s.kinds || []).map(function (k) { return '<span class="kind">' + esc(k) + '</span>'; }).join("") + (EMBED ? "" : '<button class="kadd noembed" data-kind title="Tag what kind of thing this is">' + ((s.kinds || []).length ? "edit" : "+ kind") + '</button>') + '</div>' +
       (EMBED ? '<div class="amt">' + esc(amtLine(s)) + '</div>' : amtEditor(s)) + '<div class="seg noembed"><button data-need="required" aria-pressed="' + !isSugg(s) + '" title="Must have to do this">required</button><button data-need="suggested" aria-pressed="' + isSugg(s) + '" title="Nice to have, not needed">suggested</button></div><br>' + '<button class="adt noembed" data-adult aria-pressed="' + isAdult(s) + '" title="Only adults should handle this">' + WARN_SVG + 'Adult only</button><select class="ps noembed" data-s="shop" style="max-width:100%">' + SHOP.map(function (g) { return '<option' + (s.shop === g ? " selected" : "") + '>' + g + '</option>'; }).join("") + '</select></div>'; }).join("") +
     '</div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList() + '</div>' +
-    '<div class="sec"><h3>Steps <button class="btn small ghost noembed" id="addStep">+ Add step</button></h3><div class="steps" id="steps">' +
+    '<div class="sec"><h3>Steps <button class="btn small ghost noembed" id="addStep">+ Add step</button></h3>' + (EMBED ? "" : trayHTML(r)) + '<div class="steps" id="steps">' +
     (r.steps || []).map(function (st, i) { return '<div class="step" data-i="' + i + '"><div class="handle noembed" title="Drag to move">⋮⋮</div><div class="num">' + (i + 1) + '</div><div class="pics">' + comboHTML(st) + '</div><div class="txt" contenteditable data-st="' + i + '" data-ph="What to do">' + esc(st.text) + '</div><button class="x noembed" data-del-st="' + i + '" title="Remove">×</button></div>'; }).join("") + '</div></div>' +
     (safety.length ? '<div class="sec"><h3>Safety (from your Supplies Key)</h3><div class="safety">' + safety.join("<br>") + '</div></div>' : "") +
     '<div class="sec"><h3>Notes</h3><div contenteditable data-f="notes" data-ph="Allergy swaps, setup tips, clean-up…">' + esc(r.notes || "") + '</div></div>' +
@@ -898,7 +946,8 @@ function editor(A, r) {
     if (!was && st.text && !(st.pics || []).length) autoPic(stepKeyword(st, r)).then(function (p) { if (p) { st.pics = [{ src: p.src }]; save(); render(); } }); }; e.onkeydown = function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); e.blur(); } }; });
   $$("[data-del-st]", A).forEach(function (b) { b.onclick = function () { r.steps.splice(+b.dataset.delSt, 1); save(); render(); }; });
   if (window.Sortable && !EMBED) {
-    Sortable.create($("#steps"), { handle: ".handle", animation: 150, onEnd: function (e) { var m = r.steps.splice(e.oldIndex, 1)[0]; r.steps.splice(e.newIndex, 0, m); save(); render(); } });
+    wirePicDrag(r);
+    Sortable.create($("#steps"), { handle: ".handle,.num", animation: 150, delay: 120, delayOnTouchOnly: true, onEnd: function (e) { var m = r.steps.splice(e.oldIndex, 1)[0]; r.steps.splice(e.newIndex, 0, m); save(); render(); } });
     Sortable.create($("#sups"), { animation: 150, filter: "[contenteditable],select,input,.x,.qb,.seg,.adt,.kadd,.kindmenu", preventOnFilter: false, onEnd: function (e) { var m = r.supplies.splice(e.oldIndex, 1)[0]; r.supplies.splice(e.newIndex, 0, m); save(); render(); } });
   }
   $("#addSup").onclick = function () {
