@@ -93,7 +93,7 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .step{display:grid;grid-template-columns:28px 48px auto 1fr;gap:10px;align-items:center;border:2px solid var(--line);border-radius:12px;padding:8px;background:#fff;position:relative}
 .step .handle{cursor:grab;color:#aaa;font-size:20px;text-align:center;user-select:none}
 .step .num{width:44px;height:44px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-family:Fredoka;font-size:22px}
-.step .pics{display:flex;gap:4px;align-items:center}
+.step .pics{display:flex;gap:4px;align-items:center;min-width:24px;min-height:48px}
 .cp{position:relative}
 .step .pics .cp .pic{width:84px}
 .cx{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:none;background:#eee;color:#555;font-weight:900;font-size:12px;line-height:1;padding:0;opacity:.7}
@@ -1187,7 +1187,7 @@ function combineStep(r, st) {
 function joinLabel(j) { return j === "" ? "·" : j; }
 function comboHTML(st) {
   var ps = st.pics || [];
-  var tools = '<div class="ptools noembed"><button data-addpic title="Add another picture to this step">+ pic</button><button data-combine title="Build pictures from the words in this step">Combine</button></div>';
+  var tools = ""; /* no + pic / Combine buttons: pictures build from the step words, or drag them in from the tray */
   if (!ps.length) return tools; /* no grey box: add a picture only when you want one */
   return ps.map(function (p, i) { return (i ? '<button class="jn noembed" data-ji="' + (i - 1) + '" title="Tap to change">' + esc(joinLabel((st.joins || [])[i - 1] == null ? "+" : st.joins[i - 1])) + '</button>' : "") + '<div class="cp" data-pi="' + i + '" data-p="' + esc(JSON.stringify(p)) + '">' + picHTML(p) + (ps.length > 1 ? '<button class="cx noembed" data-rmpi="' + i + '" title="Remove">×</button>' : "") + '</div>'; }).join("") + tools;
 }
