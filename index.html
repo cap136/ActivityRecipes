@@ -64,6 +64,15 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .seg{display:inline-flex;border:2px solid var(--line);border-radius:99px;overflow:hidden;margin-top:6px}
 .seg button{border:none;background:#fff;font-size:11px;font-weight:700;padding:3px 7px;color:#666;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.adt{display:inline-flex;align-items:center;gap:3px;margin-top:6px;border:2px solid var(--line);background:#fff;border-radius:99px;font-size:11px;font-weight:800;padding:2px 8px;color:#777}
+.adt[aria-pressed=true]{background:var(--warn);border-color:var(--warn);color:#fff}
+.adt svg,.abadge svg{width:13px;height:13px;flex:none}
+.sup.adult{border-color:var(--warn);background:#fff6f1}
+.abadge{position:absolute;top:4px;left:4px;display:inline-flex;align-items:center;gap:2px;background:var(--warn);color:#fff;border-radius:6px;font-size:10px;font-weight:900;padding:2px 5px;letter-spacing:.3px;z-index:1}
+.page .ing div.adult{position:relative;background:#fff1ea}
+.page .ing div.adult .abadge{top:3px;left:3px;font-size:9px;padding:1px 4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page .anote{border:2px solid #111;border-top:none;padding:5px 10px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;background:#fff1ea;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page .anote svg{width:16px;height:16px;flex:none;color:var(--warn)}
 .qtot{font-size:11px;color:var(--muted);min-height:14px;margin-top:3px}
 .x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:none;background:#eee;color:#555;font-weight:900;line-height:1;opacity:.55}
 .x:hover{opacity:1;background:var(--warn);color:#fff}
@@ -635,6 +644,15 @@ function fromBank(a) {
 function blank(type) { var r = { id: uid(), title: "New recipe", type: type || "Craft", time: "", group: "", ages: "", supplies: [], steps: [{ id: uid(), text: "", pics: [] }], notes: "", uses: [], tags: [], created: Date.now() }; D.recipes.unshift(r); save(); return r; }
 
 /* safety info pulled from the planner's Supplies Key */
+/* "adult only" flag on a supply. Until it is set by hand, it is suggested from
+   the Supplies Key (Level 4 / "adult handles") and a short list of tools. */
+var WARN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 1 21h22L12 2zm0 6 .9 7h-1.8L12 8zm0 9.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg>';
+var ADULT_WORDS = /\b(knife|knives|hot glue|glue gun|oven|stove|stovetop|burner|hot plate|boiling|iron|soldering|blender|mandoline|box cutter|craft knife|exacto|x-acto|dry ice|bleach|lighter|matches|candle|deep fry|fryer|pressure cooker|power drill|saw)\b/i;
+function adultSuggest(name) { var k = SUPMAP[String(name || "").toLowerCase()]; if (k && (+k.level >= 4 || /adult/i.test(k.sup || ""))) return true; var n = String(name || "").replace(/\b(butter|plastic|kid|safety|play)[- ]?knife\b|\biron[- ]on\b|\bglue gun sticks?\b/ig, ""); return ADULT_WORDS.test(n); }
+function isAdult(s) { return s.adult === undefined ? adultSuggest(s.name) : !!s.adult; }
+function adultBadge() { return '<span class="abadge">' + WARN_SVG + 'ADULT</span>'; }
+
+function adultNote(r) { var a = (r.supplies || []).filter(isAdult).map(function (s) { return esc(s.name); }); return a.length ? '<div class="anote">' + WARN_SVG + '<span>Adults only: ' + a.join(", ") + '</span></div>' : ""; }
 function safetyFor(r) {
   var out = [];
   (r.supplies || []).forEach(function (s) {
@@ -685,7 +703,7 @@ function editor(A, r) {
     '<div class="metabar"><label>Time <span contenteditable data-f="time" data-ph="20–30 minutes">' + esc(r.time) + '</span></label><span class="muted">' + esc(/hr/.test(fmtTime(r.time)) ? "(" + fmtTime(r.time) + ")" : "") + '</span><label>Group <span contenteditable data-f="group" data-ph="1–10">' + esc(r.group) + '</span></label><label>Ages <span contenteditable data-f="ages" data-ph="5+">' + esc(r.ages) + '</span></label>' + (r.source ? '<span class="muted">' + esc(r.source) + '</span>' : "") + '</div>' +
     '<div class="row noembed" style="margin-top:10px"><b>Use with:</b> <span id="uses">' + ((r.uses || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") || '<span class="muted">nothing yet</span>') + '</span><span class="tagbox"><button class="btn small ghost" id="useBtn">Pick…</button></span></div>' +
     '<div class="sec"><h3>Ingredients &amp; Supplies <button class="btn small ghost noembed" id="addSup">+ Add</button></h3><div class="supplies" id="sups">' +
-    (r.supplies || []).map(function (s, i) { return '<div class="sup" data-i="' + i + '"><button class="x noembed" data-del-s="' + i + '" title="Remove">×</button>' + picHTML(s.pic) + '<div class="nm" contenteditable data-s="name" data-ph="supply">' + esc(s.name) + '</div>' + (EMBED ? '<div class="amt">' + esc(amtLine(s)) + '</div>' : amtEditor(s)) + '<select class="ps noembed" data-s="shop" style="max-width:100%">' + SHOP.map(function (g) { return '<option' + (s.shop === g ? " selected" : "") + '>' + g + '</option>'; }).join("") + '</select></div>'; }).join("") +
+    (r.supplies || []).map(function (s, i) { return '<div class="sup' + (isAdult(s) ? " adult" : "") + '" data-i="' + i + '"><button class="x noembed" data-del-s="' + i + '" title="Remove">×</button>' + (isAdult(s) ? adultBadge() : "") + picHTML(s.pic) + '<div class="nm" contenteditable data-s="name" data-ph="supply">' + esc(s.name) + '</div>' + (EMBED ? '<div class="amt">' + esc(amtLine(s)) + '</div>' : amtEditor(s)) + '<button class="adt noembed" data-adult aria-pressed="' + isAdult(s) + '" title="Only adults should handle this">' + WARN_SVG + 'Adult only</button><select class="ps noembed" data-s="shop" style="max-width:100%">' + SHOP.map(function (g) { return '<option' + (s.shop === g ? " selected" : "") + '>' + g + '</option>'; }).join("") + '</select></div>'; }).join("") +
     '</div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList() + '</div>' +
     '<div class="sec"><h3>Steps <button class="btn small ghost noembed" id="addStep">+ Add step</button></h3><div class="steps" id="steps">' +
     (r.steps || []).map(function (st, i) { return '<div class="step" data-i="' + i + '"><div class="handle noembed" title="Drag to move">⋮⋮</div><div class="num">' + (i + 1) + '</div><div class="pics">' + picHTML((st.pics || [])[0]) + '</div><div class="txt" contenteditable data-st="' + i + '" data-ph="What to do">' + esc(st.text) + '</div><button class="x noembed" data-del-st="' + i + '" title="Remove">×</button></div>'; }).join("") + '</div></div>' +
@@ -707,6 +725,7 @@ function editor(A, r) {
       else f.onchange = function () { s[f.dataset.s] = f.type === "checkbox" ? f.checked : f.value; save(); };
     });
     if (!EMBED) wireAmt(el, s);
+    var ab = $("[data-adult]", el); if (ab) ab.onclick = function (e) { e.stopPropagation(); s.adult = !isAdult(s); save(); render(); };
     $(".pic", el).onclick = function () { if (EMBED) return; pickPicture(s.pic, s.name, function (p) { s.pic = p; save(); render(); }); };
   });
   $$("[data-del-s]", A).forEach(function (b) { b.onclick = function () { r.supplies.splice(+b.dataset.delS, 1); save(); render(); }; });
@@ -718,7 +737,7 @@ function editor(A, r) {
   $$("[data-del-st]", A).forEach(function (b) { b.onclick = function () { r.steps.splice(+b.dataset.delSt, 1); save(); render(); }; });
   if (window.Sortable && !EMBED) {
     Sortable.create($("#steps"), { handle: ".handle", animation: 150, onEnd: function (e) { var m = r.steps.splice(e.oldIndex, 1)[0]; r.steps.splice(e.newIndex, 0, m); save(); render(); } });
-    Sortable.create($("#sups"), { animation: 150, filter: "[contenteditable],select,input,.x,.qb,.seg", preventOnFilter: false, onEnd: function (e) { var m = r.supplies.splice(e.oldIndex, 1)[0]; r.supplies.splice(e.newIndex, 0, m); save(); render(); } });
+    Sortable.create($("#sups"), { animation: 150, filter: "[contenteditable],select,input,.x,.qb,.seg,.adt", preventOnFilter: false, onEnd: function (e) { var m = r.supplies.splice(e.oldIndex, 1)[0]; r.supplies.splice(e.newIndex, 0, m); save(); render(); } });
   }
   $("#addSup").onclick = function () {
     var el = panel("Add a supply", '<input class="search" style="width:100%" list="supList" id="ns" placeholder="Type or pick from your Supplies Key"><div class="row" style="margin-top:8px;align-items:center"><button class="qb" id="nm1">−</button><input id="na" inputmode="decimal" placeholder="1" style="width:56px;text-align:center" class="search"><button class="qb" id="np1">+</button><input id="nu" list="unitList" placeholder="unit (cups, sheets…)" class="search" style="min-width:120px"></div><div class="seg" style="margin-top:8px"><button data-np="0" aria-pressed="true">for the group</button><button data-np="1" aria-pressed="false">per student</button></div><div class="row" style="margin-top:10px"><button class="btn main" id="nadd">Add</button></div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList());
@@ -829,7 +848,7 @@ function pageRecipe(r) {
   var rh = Math.max(70, Math.min(170 * ss, avail / n)), fs = Math.max(13, Math.min(24, rh / 5.2));
   return '<div class="page" style="--pc:' + (TYPE_COLOR[r.type] || "#a68bff") + ';--cols:' + D.settings.cols + ';--rh:' + rh + 'px;--fs:' + fs + 'px"><div class="band" style="border-radius:6px">' + esc(r.title) + '</div>' +
     '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Ingredients & Supplies" : "Supplies") + "" + '</div><div class="ing">' +
-    (r.supplies || []).map(function (s) { return '<div>' + imgTag(s.pic) + esc(s.name) + (amtLine(s) ? '<br><span style="font-weight:600;font-size:11px">' + esc(amtLine(s)) + '</span>' : "") + '</div>'; }).join("") + '</div></div>' +
+    (r.supplies || []).map(function (s) { return '<div' + (isAdult(s) ? ' class="adult"' : "") + '>' + (isAdult(s) ? adultBadge() : "") + imgTag(s.pic) + esc(s.name) + (amtLine(s) ? '<br><span style="font-weight:600;font-size:11px">' + esc(amtLine(s)) + '</span>' : "") + '</div>'; }).join("") + '</div>' + adultNote(r) + '</div>' +
     '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Recipe" : "Directions") + '</div>' + (r.steps || []).map(function (st, i) { return '<div class="rs"><div class="n">' + (i + 1) + '</div><div class="p">' + ((st.pics || []).length ? st.pics.map(function (p) { return imgTag(p); }).join("") : "") + '</div><div class="t">' + esc(st.text) + '</div></div>'; }).join("") + '</div>' + foot() + '</div>';
 }
 function pageCards(r) {
