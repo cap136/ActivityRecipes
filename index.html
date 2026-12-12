@@ -145,6 +145,9 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .tile [contenteditable]{outline:none;border-bottom:2px dotted var(--accent);min-width:20px}
 .sp-bub{margin-top:10px}
 .sp-bub .sbar{border-top:none;padding-top:0}
+.sbar .wb{border:2px dashed var(--line);background:#fffdf3;padding:2px 9px;font-weight:600;border-radius:99px;font-size:13px}
+.sbar .wb:hover{border-color:var(--accent)}
+.sortable-fallback{opacity:.9}
 .sp-foot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
 .sp-type{width:100%;margin-top:8px;font:inherit;font-size:16px;padding:8px;border:2px solid var(--line);border-radius:10px}
 .txt[contenteditable=false],.txtv{cursor:pointer}
@@ -937,8 +940,8 @@ function openStepPanel(r, idx) {
     var T = toks(), at = sel >= 0 ? sel : T.length - 1, stg = stageAt(T, at), W = words(), rows = [];
     var sup = (r.supplies || []).filter(function (x) { return x.name; });
     function supRow() { if (sup.length) rows.push('<span class="lbl">Supplies:</span>' + sup.map(function (x) { return '<button data-sg="' + r.supplies.indexOf(x) + '">' + (x.pic && x.pic.src ? '<img src="' + esc(x.pic.src) + '" alt="">' : "") + esc(x.name) + '</button>'; }).join("")); }
-    function wordRow(lbl, list) { if (list.length) rows.push('<span class="lbl">' + lbl + '</span>' + list.map(function (x) { return '<button class="ph" data-w="' + esc(x) + '">' + esc(x) + '</button>'; }).join("")); }
-    if (stg === "start") { wordRow("Start with:", actionsFor(r)); if ((D.saved || []).length) rows.push('<span class="lbl">Saved:</span>' + D.saved.map(function (x, i) { return '<button class="ph" data-sv="' + i + '">' + esc(x) + '</button>'; }).join("")); }
+    function wordRow(lbl, list) { if (list.length) rows.push('<span class="lbl">' + lbl + '</span>' + list.map(function (x) { return '<button class="wb" data-w="' + esc(x) + '">' + esc(x) + '</button>'; }).join("")); }
+    if (stg === "start") { wordRow("Start with:", actionsFor(r)); if ((D.saved || []).length) rows.push('<span class="lbl">Saved:</span>' + D.saved.map(function (x, i) { return '<button class="wb" data-sv="' + i + '">' + esc(x) + '</button>'; }).join("")); }
     else if (stg === "action") { supRow(); wordRow("How much:", W.amounts); }
     else if (stg === "amount") { supRow(); }
     else if (stg === "supply") { wordRow("Then:", W.places); wordRow("Or end:", W.endings.concat(["."])); }
@@ -950,10 +953,10 @@ function openStepPanel(r, idx) {
     var B = $("#spBub", el); B.innerHTML = rows.map(function (h) { return '<div class="sbar">' + h + '</div>'; }).join("");
     $$("[data-sg],[data-w]", B).forEach(function (b) { b.onclick = function () { insert(b.dataset.sg != null ? { t: r.supplies[+b.dataset.sg].name, k: "supply" } : { t: b.dataset.w, k: wordKind(b.dataset.w) }); }; });
     $$("[data-sv]", B).forEach(function (b) { b.onclick = function () { setText(D.saved[+b.dataset.sv]); }; });
-    if (window.Sortable) $$(".sbar", B).forEach(function (bar) { Sortable.create(bar, { group: { name: "tiles", pull: "clone", put: false }, sort: false, draggable: "[data-sg],[data-w]", delay: 120, delayOnTouchOnly: true }); });
+    if (window.Sortable) $$(".sbar", B).forEach(function (bar) { Sortable.create(bar, { group: { name: "tiles", pull: "clone", put: false }, sort: false, forceFallback: true, draggable: "[data-sg],[data-w]", delay: 120, delayOnTouchOnly: true }); });
   }
   function insert(o) { var T = toks(), at = sel >= 0 ? sel + 1 : T.length; T.splice(at, 0, o); sel = at; setText(joinTokens(T)); }
-  if (window.Sortable) Sortable.create($("#tiles", el), { group: { name: "tiles", put: true }, animation: 150, delay: 120, delayOnTouchOnly: true, filter: ".tx,[contenteditable]", preventOnFilter: false,
+  if (window.Sortable) Sortable.create($("#tiles", el), { group: { name: "tiles", put: true }, animation: 150, forceFallback: true, delay: 120, delayOnTouchOnly: true, filter: ".tx,[contenteditable]", preventOnFilter: false,
     onEnd: function (e) { if (e.oldIndex !== e.newIndex) { sel = e.newIndex; setText(joinTokens(fromDOM())); } },
     onAdd: function (e) { sel = e.newIndex; setText(joinTokens(fromDOM())); } });
   $("#spUndo", el).onclick = function () { if (hist.length > 1 || hist[0] !== st.text) { var t = hist.pop(); if (t === st.text && hist.length) t = hist.pop(); sel = -1; setText(t == null ? "" : t, true); } };
@@ -977,7 +980,7 @@ function openStepPanel(r, idx) {
     if (onText && oi > -1) { e.preventDefault(); openStepPanel(r, oi); } /* tapped another step: open that one */
   }
   setTimeout(function () { document.addEventListener("pointerdown", off, true); }, 50);
-  draw(); drawPics();
+  draw(); drawPics(); if (st.text && !(st.pics || []).length) pics();
 }
 
 function stepSuggest(e, r, st) {
