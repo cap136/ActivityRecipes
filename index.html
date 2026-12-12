@@ -62,7 +62,7 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .qu{width:72px;border:none;border-bottom:2px dotted var(--line);background:transparent;font:inherit;font-size:13px;text-align:center;padding:2px;color:var(--muted)}
 .qu:focus{outline:none;border-color:var(--accent);color:#222}
 .seg{display:inline-flex;border:2px solid var(--line);border-radius:99px;overflow:hidden;margin-top:6px}
-.seg button{border:none;background:#fff;font-size:11px;font-weight:700;padding:3px 8px;color:#666}
+.seg button{border:none;background:#fff;font-size:11px;font-weight:700;padding:3px 7px;color:#666;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--accent);color:#fff}
 .qtot{font-size:11px;color:var(--muted);min-height:14px;margin-top:3px}
 .x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:none;background:#eee;color:#555;font-weight:900;line-height:1;opacity:.55}
@@ -715,7 +715,7 @@ function editor(A, r) {
     Sortable.create($("#sups"), { animation: 150, filter: "[contenteditable],select,input,.x,.qb,.seg", preventOnFilter: false, onEnd: function (e) { var m = r.supplies.splice(e.oldIndex, 1)[0]; r.supplies.splice(e.newIndex, 0, m); save(); render(); } });
   }
   $("#addSup").onclick = function () {
-    var el = panel("Add a supply", '<input class="search" style="width:100%" list="supList" id="ns" placeholder="Type or pick from your Supplies Key"><div class="row" style="margin-top:8px;align-items:center"><button class="qb" id="nm1">−</button><input id="na" inputmode="decimal" placeholder="1" style="width:56px;text-align:center" class="search"><button class="qb" id="np1">+</button><input id="nu" list="unitList" placeholder="unit (cups, sheets…)" class="search" style="min-width:120px"></div><div class="seg" style="margin-top:8px"><button data-np="0" aria-pressed="true">whole group</button><button data-np="1" aria-pressed="false">each student</button></div><div class="row" style="margin-top:10px"><button class="btn main" id="nadd">Add</button></div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList());
+    var el = panel("Add a supply", '<input class="search" style="width:100%" list="supList" id="ns" placeholder="Type or pick from your Supplies Key"><div class="row" style="margin-top:8px;align-items:center"><button class="qb" id="nm1">−</button><input id="na" inputmode="decimal" placeholder="1" style="width:56px;text-align:center" class="search"><button class="qb" id="np1">+</button><input id="nu" list="unitList" placeholder="unit (cups, sheets…)" class="search" style="min-width:120px"></div><div class="seg" style="margin-top:8px"><button data-np="0" aria-pressed="true">for the group</button><button data-np="1" aria-pressed="false">per student</button></div><div class="row" style="margin-top:10px"><button class="btn main" id="nadd">Add</button></div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList());
     $("#ns", el).focus();
     var nper = false; $$("[data-np]", el).forEach(function (b) { b.onclick = function () { nper = b.dataset.np === "1"; $$("[data-np]", el).forEach(function (c) { c.setAttribute("aria-pressed", c === b); }); }; });
     $("#nm1", el).onclick = function () { $("#na", el).value = fmtQty(stepQty(parseQty($("#na", el).value), -1)); };
@@ -890,7 +890,7 @@ function amtEditor(s) {
   qtyOf(s);
   return '<div class="qrow"><button class="qb noembed" data-q="-1" title="Less">−</button><span class="qn" contenteditable inputmode="decimal" data-qn>' + esc(fmtQty(s.qty)) + '</span><button class="qb noembed" data-q="1" title="More">+</button>' +
     '<input class="qu" list="unitList" data-qu value="' + esc(s.unit || "") + '" placeholder="unit"></div>' +
-    '<div class="seg noembed"><button data-per="0" aria-pressed="' + !s.per + '">whole group</button><button data-per="1" aria-pressed="' + !!s.per + '">each student</button></div>' +
+    '<div class="seg noembed"><button data-per="0" aria-pressed="' + !s.per + '" title="Amount for the whole group">group</button><button data-per="1" aria-pressed="' + !!s.per + '" title="Amount for each student">per student</button></div>' +
     '<div class="qtot">' + (s.per ? esc("= " + fmtQty((s.qty == null ? 1 : s.qty) * D.settings.classSize) + (s.unit ? " " + s.unit : "") + " for " + D.settings.classSize) : "") + '</div>';
 }
 function wireAmt(el, s) {
