@@ -96,6 +96,12 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .step .pics{display:flex;gap:4px}
 .step .pics .pic{width:110px}
 .step .txt{font-size:17px}
+.sbar{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:6px;border-top:1px dashed var(--line)}
+.sbar .lbl{font-size:12px;color:var(--muted);font-weight:700}
+.sbar button{display:inline-flex;align-items:center;gap:4px;border:2px solid var(--line);background:#fff;border-radius:99px;padding:2px 9px 2px 3px;font-size:13px;font-weight:700}
+.sbar button:hover,.sbar button.hit{border-color:var(--accent);background:var(--accent2)}
+.sbar img{width:22px;height:22px;object-fit:contain;border-radius:50%;background:#faf9fd}
+.sbar .nopic{width:6px}
 .safety{border-left:5px solid var(--warn);background:#fff3ec;padding:8px 12px;border-radius:8px;font-size:14px}
 .metabar{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-top:6px}
 .metabar label{display:flex;gap:4px;align-items:center;color:var(--muted);font-weight:700}
@@ -531,16 +537,20 @@ function panel(title, bodyHTML, onClose) {
 function closePanels() { $$(".panel").forEach(function (p) { p.remove(); }); }
 
 /* picture picker: symbols, Visuals Album, upload/camera, link, then crop/zoom */
-function pickPicture(start, query, cb) {
+function pickPicture(start, query, cb, extras) {
+  extras = (extras || []).filter(function (x) { return x && x.src; });
   var cur = start && start.src ? Object.assign({}, start) : null;
   var el = panel("Choose a picture",
-    '<div class="row"><button class="chip" data-t="sym" aria-pressed="true">Free pictures</button><button class="chip" data-t="lib" aria-pressed="false">My Library</button><button class="chip" data-t="alb" aria-pressed="false">Visuals Album</button><button class="chip" data-t="up" aria-pressed="false">Upload / camera</button><button class="chip" data-t="url" aria-pressed="false">Paste a link</button></div><div id="pkBody" style="margin-top:10px"></div>' +
+    '<div class="row">' + (extras.length ? '<button class="chip" data-t="here" aria-pressed="false">This recipe</button>' : "") + '<button class="chip" data-t="sym" aria-pressed="true">Free pictures</button><button class="chip" data-t="lib" aria-pressed="false">My Library</button><button class="chip" data-t="alb" aria-pressed="false">Visuals Album</button><button class="chip" data-t="up" aria-pressed="false">Upload / camera</button><button class="chip" data-t="url" aria-pressed="false">Paste a link</button></div><div id="pkBody" style="margin-top:10px"></div>' +
     '<div id="pkCrop" style="display:none;text-align:center"><div class="crop" id="cropBox"><img id="cropImg" alt=""></div><div class="row" style="justify-content:center"><span class="hint">Zoom</span><input type="range" id="cropZ" min="1" max="3" step="0.05"> </div><p class="hint">Drag the picture to move it. Changes save when you tap off this box.</p><div class="row" style="justify-content:center"><button class="btn small ghost" id="pkClear">Remove picture</button></div></div>',
     function () { cb(cur); });
   function tab(t) {
     $$("[data-t]", el).forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.t === t); });
     var B = $("#pkBody", el);
-    if (t === "sym") {
+    if (t === "here") {
+      B.innerHTML = '<p class="hint" style="margin:0 0 4px">Pictures from this recipe\'s supplies. Tap one to use it.</p><div class="resgrid" id="hrG"></div>';
+      $("#hrG", B).innerHTML = resultsHTML(extras); wireResults($("#hrG", B), extras, choose);
+    } else if (t === "sym") {
       freeSearchUI(B, keyword(query), choose);
     } else if (t === "lib") {
       var L = lib();
@@ -591,7 +601,7 @@ function pickPicture(start, query, cb) {
     $("#pkClear", el).onclick = function () { cur = null; el._close(); };
   }
   $$("[data-t]", el).forEach(function (b) { b.onclick = function () { tab(b.dataset.t); }; });
-  tab("sym"); showCrop();
+  tab(extras.length ? "here" : "sym"); showCrop();
   /* tap off the box = save and close */
   setTimeout(function () { document.addEventListener("pointerdown", off, true); }, 50);
   function off(e) { if (!document.body.contains(el)) { document.removeEventListener("pointerdown", off, true); return; } if (!el.contains(e.target)) { document.removeEventListener("pointerdown", off, true); el._close(); } }
@@ -681,6 +691,47 @@ function kindPicker(anchor, s, after) {
   draw(); anchor.appendChild(m);
   setTimeout(function () { document.addEventListener("pointerdown", function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("pointerdown", h, true); } }, true); }, 30);
 }
+/* ---------- step helpers: suggest this recipe's supplies ---------- */
+/* supplies named in the step come first, then the rest */
+function stepExtras(r, st) {
+  var t = String(st.text || "").toLowerCase(), seen = {};
+  var a = (r.supplies || []).filter(function (s) { return s.pic && s.pic.src; }).map(function (s) { return { src: s.pic.src, name: s.name, hit: t.indexOf(s.name.toLowerCase()) > -1 }; });
+  return a.filter(function (x) { return x.hit; }).concat(a.filter(function (x) { return !x.hit; })).filter(function (x) { if (seen[x.src]) return false; seen[x.src] = 1; return true; });
+}
+function caretPos(el) { var sel = getSelection(); if (!sel.rangeCount) return el.textContent.length; var rg = sel.getRangeAt(0).cloneRange(); rg.selectNodeContents(el); rg.setEnd(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset); return rg.toString().length; }
+function setCaret(el, pos) { var tn = el.firstChild; if (!tn) { el.appendChild(document.createTextNode("")); tn = el.firstChild; } var rg = document.createRange(); rg.setStart(tn, Math.min(pos, tn.length)); rg.collapse(true); var sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); }
+function stepSuggest(e, r, st) {
+  var stepEl = e.closest(".step"), bar = null;
+  function partial() { var txt = e.textContent, p = caretPos(e), m = txt.slice(0, p).match(/([A-Za-z][\w'-]*)$/); return { txt: txt, p: p, w: m ? m[1] : "" }; }
+  function draw() {
+    if (!(r.supplies || []).length) return hide();
+    var c = partial(), w = c.w.toLowerCase(), low = c.txt.toLowerCase();
+    var list = (r.supplies || []).filter(function (s) { return s.name; });
+    var hits = w ? list.filter(function (s) { return s.name.toLowerCase().split(/\s+/).some(function (x) { return x.indexOf(w) === 0; }) || s.name.toLowerCase().indexOf(w) === 0; }) : [];
+    var show = hits.length ? hits : list.slice().sort(function (a, b) { return (low.indexOf(a.name.toLowerCase()) > -1) - (low.indexOf(b.name.toLowerCase()) > -1); });
+    if (!bar) { bar = document.createElement("div"); bar.className = "sbar noembed"; stepEl.appendChild(bar); }
+    bar.innerHTML = '<span class="lbl">' + (hits.length ? "Pick:" : "Supplies:") + '</span>' + show.map(function (s, i) { return '<button data-sg="' + r.supplies.indexOf(s) + '"' + (hits.length && !i ? ' class="hit"' : "") + '>' + (s.pic && s.pic.src ? '<img src="' + esc(s.pic.src) + '" alt="">' : '<span class="nopic"></span>') + esc(s.name) + '</button>'; }).join("");
+    $$("[data-sg]", bar).forEach(function (b) { b.onpointerdown = function (ev) { ev.preventDefault(); insert(r.supplies[+b.dataset.sg]); }; });
+  }
+  function hide() { if (bar) { bar.remove(); bar = null; } }
+  function insert(s) {
+    var c = partial(), name = s.name, start = c.p - c.w.length;
+    var before = c.txt.slice(0, start), after = c.txt.slice(c.p);
+    if (before.trim() || after.trim()) name = name.charAt(0).toLowerCase() + name.slice(1);
+    if (before && !/\s$/.test(before)) before += " ";
+    var add = name + (after && !/^[\s.,!?]/.test(after) ? " " : "");
+    e.textContent = before + add + after; setCaret(e, (before + add).length);
+    st.text = e.textContent.trim(); save();
+    if (!(st.pics || []).length && s.pic && s.pic.src) { st.pics = [{ src: s.pic.src }]; var pw = $(".pics", stepEl); if (pw) pw.innerHTML = picHTML(st.pics[0]); }
+    draw();
+  }
+  e.addEventListener("focus", draw);
+  e.addEventListener("input", draw);
+  e.addEventListener("keyup", function (ev) { if (/Arrow|Home|End/.test(ev.key)) draw(); });
+  e.addEventListener("keydown", function (ev) { if (ev.key === "Tab" && bar) { var h = $(".hit", bar); if (h) { ev.preventDefault(); insert(r.supplies[+h.dataset.sg]); } } });
+  e.addEventListener("blur", function () { setTimeout(hide, 150); });
+}
+
 function safetyFor(r) {
   var out = [];
   (r.supplies || []).forEach(function (s) {
@@ -763,8 +814,9 @@ function editor(A, r) {
   $$("[data-del-s]", A).forEach(function (b) { b.onclick = function () { r.supplies.splice(+b.dataset.delS, 1); save(); render(); }; });
   $$(".step", A).forEach(function (el) {
     var st = r.steps[+el.dataset.i];
-    $(".pic", el).onclick = function () { if (EMBED) return; pickPicture((st.pics || [])[0], stepKeyword(st, r), function (p) { st.pics = p ? [p] : []; save(); render(); }); };
+    $(".pics", el).onclick = function () { if (EMBED) return; pickPicture((st.pics || [])[0], stepKeyword(st, r), function (p) { st.pics = p ? [p] : []; save(); render(); }, stepExtras(r, st)); };
   });
+  if (!EMBED) $$("[data-st]", A).forEach(function (e) { stepSuggest(e, r, r.steps[+e.dataset.st]); });
   $$("[data-st]", A).forEach(function (e) { e.onblur = function () { var st = r.steps[+e.dataset.st]; var was = st.text; st.text = e.innerText.trim(); save(); if (!was && st.text && !(st.pics || []).length) autoPic(stepKeyword(st, r)).then(function (p) { if (p) { st.pics = [{ src: p.src }]; save(); render(); } }); }; e.onkeydown = function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); e.blur(); } }; });
   $$("[data-del-st]", A).forEach(function (b) { b.onclick = function () { r.steps.splice(+b.dataset.delSt, 1); save(); render(); }; });
   if (window.Sortable && !EMBED) {
