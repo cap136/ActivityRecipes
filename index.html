@@ -54,6 +54,17 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .sup .nm{font-weight:800;font-size:14px}
 .sup .amt{font-size:13px;color:var(--muted)}
 .sup .ps{font-size:11px}
+.qrow{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:4px;flex-wrap:wrap}
+.qb{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:#fff;font-weight:900;font-size:15px;line-height:1;padding:0;color:#555}
+.qb:hover{border-color:var(--accent);color:var(--accent)}
+.qn{min-width:24px;font-weight:800;font-size:15px;text-align:center;border-bottom:2px dotted var(--line);outline:none}
+.qn:empty:before{content:"–";color:#bbb}
+.qu{width:72px;border:none;border-bottom:2px dotted var(--line);background:transparent;font:inherit;font-size:13px;text-align:center;padding:2px;color:var(--muted)}
+.qu:focus{outline:none;border-color:var(--accent);color:#222}
+.seg{display:inline-flex;border:2px solid var(--line);border-radius:99px;overflow:hidden;margin-top:6px}
+.seg button{border:none;background:#fff;font-size:11px;font-weight:700;padding:3px 8px;color:#666}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.qtot{font-size:11px;color:var(--muted);min-height:14px;margin-top:3px}
 .x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:none;background:#eee;color:#555;font-weight:900;line-height:1;opacity:.55}
 .x:hover{opacity:1;background:var(--warn);color:#fff}
 .pic{width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#faf9fd;display:flex;align-items:center;justify-content:center;cursor:pointer;border:2px dashed transparent}
@@ -670,8 +681,8 @@ function editor(A, r) {
     '<div class="metabar"><label>Time <span contenteditable data-f="time" data-ph="20–30 minutes">' + esc(r.time) + '</span></label><span class="muted">' + esc(/hr/.test(fmtTime(r.time)) ? "(" + fmtTime(r.time) + ")" : "") + '</span><label>Group <span contenteditable data-f="group" data-ph="1–10">' + esc(r.group) + '</span></label><label>Ages <span contenteditable data-f="ages" data-ph="5+">' + esc(r.ages) + '</span></label>' + (r.source ? '<span class="muted">' + esc(r.source) + '</span>' : "") + '</div>' +
     '<div class="row noembed" style="margin-top:10px"><b>Use with:</b> <span id="uses">' + ((r.uses || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") || '<span class="muted">nothing yet</span>') + '</span><span class="tagbox"><button class="btn small ghost" id="useBtn">Pick…</button></span></div>' +
     '<div class="sec"><h3>Ingredients &amp; Supplies <button class="btn small ghost noembed" id="addSup">+ Add</button></h3><div class="supplies" id="sups">' +
-    (r.supplies || []).map(function (s, i) { return '<div class="sup" data-i="' + i + '"><button class="x noembed" data-del-s="' + i + '" title="Remove">×</button>' + picHTML(s.pic) + '<div class="nm" contenteditable data-s="name" data-ph="supply">' + esc(s.name) + '</div><div class="amt" contenteditable data-s="amt" data-ph="amount">' + esc(s.amt) + '</div><label class="ps noembed"><input type="checkbox" data-s="per"' + (s.per ? " checked" : "") + '> 1 per student</label><select class="ps noembed" data-s="shop" style="max-width:100%">' + SHOP.map(function (g) { return '<option' + (s.shop === g ? " selected" : "") + '>' + g + '</option>'; }).join("") + '</select></div>'; }).join("") +
-    '</div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist></div>' +
+    (r.supplies || []).map(function (s, i) { return '<div class="sup" data-i="' + i + '"><button class="x noembed" data-del-s="' + i + '" title="Remove">×</button>' + picHTML(s.pic) + '<div class="nm" contenteditable data-s="name" data-ph="supply">' + esc(s.name) + '</div>' + (EMBED ? '<div class="amt">' + esc(amtLine(s)) + '</div>' : amtEditor(s)) + '<select class="ps noembed" data-s="shop" style="max-width:100%">' + SHOP.map(function (g) { return '<option' + (s.shop === g ? " selected" : "") + '>' + g + '</option>'; }).join("") + '</select></div>'; }).join("") +
+    '</div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList() + '</div>' +
     '<div class="sec"><h3>Steps <button class="btn small ghost noembed" id="addStep">+ Add step</button></h3><div class="steps" id="steps">' +
     (r.steps || []).map(function (st, i) { return '<div class="step" data-i="' + i + '"><div class="handle noembed" title="Drag to move">⋮⋮</div><div class="num">' + (i + 1) + '</div><div class="pics">' + picHTML((st.pics || [])[0]) + '</div><div class="txt" contenteditable data-st="' + i + '" data-ph="What to do">' + esc(st.text) + '</div><button class="x noembed" data-del-st="' + i + '" title="Remove">×</button></div>'; }).join("") + '</div></div>' +
     (safety.length ? '<div class="sec"><h3>Safety (from your Supplies Key)</h3><div class="safety">' + safety.join("<br>") + '</div></div>' : "") +
@@ -689,6 +700,7 @@ function editor(A, r) {
       if (f.isContentEditable) f.onblur = function () { var old = s.name; s[f.dataset.s] = f.innerText.trim(); if (f.dataset.s === "name" && old !== s.name) { s.shop = guessShop(s.name); if (!old || !s.pic) autoPic(s.name).then(function (p) { if (p) { s.pic = { src: p.src }; save(); render(); } }); } save(); };
       else f.onchange = function () { s[f.dataset.s] = f.type === "checkbox" ? f.checked : f.value; save(); };
     });
+    if (!EMBED) wireAmt(el, s);
     $(".pic", el).onclick = function () { if (EMBED) return; pickPicture(s.pic, s.name, function (p) { s.pic = p; save(); render(); }); };
   });
   $$("[data-del-s]", A).forEach(function (b) { b.onclick = function () { r.supplies.splice(+b.dataset.delS, 1); save(); render(); }; });
@@ -700,13 +712,16 @@ function editor(A, r) {
   $$("[data-del-st]", A).forEach(function (b) { b.onclick = function () { r.steps.splice(+b.dataset.delSt, 1); save(); render(); }; });
   if (window.Sortable && !EMBED) {
     Sortable.create($("#steps"), { handle: ".handle", animation: 150, onEnd: function (e) { var m = r.steps.splice(e.oldIndex, 1)[0]; r.steps.splice(e.newIndex, 0, m); save(); render(); } });
-    Sortable.create($("#sups"), { animation: 150, filter: "[contenteditable],select,input,.x", preventOnFilter: false, onEnd: function (e) { var m = r.supplies.splice(e.oldIndex, 1)[0]; r.supplies.splice(e.newIndex, 0, m); save(); render(); } });
+    Sortable.create($("#sups"), { animation: 150, filter: "[contenteditable],select,input,.x,.qb,.seg", preventOnFilter: false, onEnd: function (e) { var m = r.supplies.splice(e.oldIndex, 1)[0]; r.supplies.splice(e.newIndex, 0, m); save(); render(); } });
   }
   $("#addSup").onclick = function () {
-    var el = panel("Add a supply", '<input class="search" style="width:100%" list="supList" id="ns" placeholder="Type or pick from your Supplies Key"><div class="row" style="margin-top:8px"><input id="na" placeholder="Amount (e.g. 1 bag)" class="search"><label><input type="checkbox" id="np"> 1 per student</label></div><div class="row" style="margin-top:10px"><button class="btn main" id="nadd">Add</button></div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>');
+    var el = panel("Add a supply", '<input class="search" style="width:100%" list="supList" id="ns" placeholder="Type or pick from your Supplies Key"><div class="row" style="margin-top:8px;align-items:center"><button class="qb" id="nm1">−</button><input id="na" inputmode="decimal" placeholder="1" style="width:56px;text-align:center" class="search"><button class="qb" id="np1">+</button><input id="nu" list="unitList" placeholder="unit (cups, sheets…)" class="search" style="min-width:120px"></div><div class="seg" style="margin-top:8px"><button data-np="0" aria-pressed="true">whole group</button><button data-np="1" aria-pressed="false">each student</button></div><div class="row" style="margin-top:10px"><button class="btn main" id="nadd">Add</button></div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList());
     $("#ns", el).focus();
-    function add() { var n = $("#ns", el).value.trim(); if (!n) return; var s = { id: uid(), name: n, amt: $("#na", el).value.trim(), per: $("#np", el).checked, shop: guessShop(n) }; r.supplies.push(s); save(); el.remove(); render(); autoPic(n).then(function (p) { if (p) { s.pic = { src: p.src }; save(); render(); } }); }
-    $("#nadd", el).onclick = add; $("#ns", el).onkeydown = $("#na", el).onkeydown = function (e) { if (e.key === "Enter") add(); };
+    var nper = false; $$("[data-np]", el).forEach(function (b) { b.onclick = function () { nper = b.dataset.np === "1"; $$("[data-np]", el).forEach(function (c) { c.setAttribute("aria-pressed", c === b); }); }; });
+    $("#nm1", el).onclick = function () { $("#na", el).value = fmtQty(stepQty(parseQty($("#na", el).value), -1)); };
+    $("#np1", el).onclick = function () { $("#na", el).value = fmtQty(stepQty(parseQty($("#na", el).value), 1)); };
+    function add() { var n = $("#ns", el).value.trim(); if (!n) return; var s = { id: uid(), name: n, qty: parseQty($("#na", el).value), unit: $("#nu", el).value.trim(), per: nper, shop: guessShop(n) }; syncAmt(s); r.supplies.push(s); save(); el.remove(); render(); autoPic(n).then(function (p) { if (p) { s.pic = { src: p.src }; save(); render(); } }); }
+    $("#nadd", el).onclick = add; $("#ns", el).onkeydown = $("#na", el).onkeydown = $("#nu", el).onkeydown = function (e) { if (e.key === "Enter") add(); };
   };
   $("#addStep").onclick = function () { r.steps.push({ id: uid(), text: "", pics: [] }); save(); render(); var t = $$("[data-st]"); t[t.length - 1].focus(); };
   $("#useBtn").onclick = function (e) { tagPicker(e.target.parentNode, r, function () { $("#uses").innerHTML = (r.uses || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") || '<span class="muted">nothing yet</span>'; }); };
@@ -807,8 +822,8 @@ function pageRecipe(r) {
   var avail = 9.1 * 96 - 70 - supRows * 112 - 40;
   var rh = Math.max(70, Math.min(170 * ss, avail / n)), fs = Math.max(13, Math.min(24, rh / 5.2));
   return '<div class="page" style="--pc:' + (TYPE_COLOR[r.type] || "#a68bff") + ';--cols:' + D.settings.cols + ';--rh:' + rh + 'px;--fs:' + fs + 'px"><div class="band" style="border-radius:6px">' + esc(r.title) + '</div>' +
-    '<div class="box"><div class="boxh">' + ((r.type === "Edible") ? "Ingredients & Supplies" : "Supplies") + (r.supplies.some(function (s) { return s.per; }) ? ' <span style="font-size:12px;text-transform:none">(* 1 per student)</span>' : "") + '</div><div class="ing">' +
-    (r.supplies || []).map(function (s) { return '<div>' + imgTag(s.pic) + esc(s.name) + (s.per ? "*" : "") + (s.amt ? '<br><span style="font-weight:600;font-size:11px">' + esc(s.amt) + '</span>' : "") + '</div>'; }).join("") + '</div></div>' +
+    '<div class="box"><div class="boxh">' + ((r.type === "Edible") ? "Ingredients & Supplies" : "Supplies") + "" + '</div><div class="ing">' +
+    (r.supplies || []).map(function (s) { return '<div>' + imgTag(s.pic) + esc(s.name) + (amtLine(s) ? '<br><span style="font-weight:600;font-size:11px">' + esc(amtLine(s)) + '</span>' : "") + '</div>'; }).join("") + '</div></div>' +
     '<div class="box"><div class="boxh">' + (r.type === "Edible" ? "Recipe" : "Directions") + '</div>' + (r.steps || []).map(function (st, i) { return '<div class="rs"><div class="n">' + (i + 1) + '</div><div class="p">' + ((st.pics || []).length ? st.pics.map(function (p) { return imgTag(p); }).join("") : "") + '</div><div class="t">' + esc(st.text) + '</div></div>'; }).join("") + '</div>' + foot() + '</div>';
 }
 function pageCards(r) {
@@ -837,9 +852,68 @@ function pageReflect(r, set) {
     '<div><div class="box"><div class="boxh">Did you like it?</div><div class="row" style="justify-content:space-around;padding:10px;font-size:20px;font-weight:800"><span class="row">' + FACE(true) + ' yes</span><span class="row">' + FACE(false) + ' no</span></div></div>' +
     '<div class="box"><div class="boxh">Rate it:</div><div class="stars">' + STAR + STAR + STAR + STAR + STAR + '</div></div></div></div>' + foot() + '</div>';
 }
+/* ---------- supply amounts: number + unit + whole group / each student ---------- */
+var UNITS = ["", "piece", "pieces", "sheet", "sheets", "cup", "cups", "tsp", "tbsp", "oz", "lb", "ml", "g", "bag", "box", "bottle", "jar", "can", "pack", "roll", "stick", "sticks", "handful", "scoop", "pinch", "drop", "drops", "squirt", "slice", "slices", "spoonful", "container", "pair"];
+var FRAC = { "½": .5, "¼": .25, "¾": .75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": .125 };
+function parseQty(t) {
+  t = String(t || "").trim().replace(/[½¼¾⅓⅔⅛]/g, function (c) { return " " + FRAC[c]; }).trim(); if (!t) return null;
+  var m = t.match(/^(\d+)\s+(\d+)\/(\d+)$/); if (m) return +m[1] + m[2] / m[3];
+  m = t.match(/^(\d+)\/(\d+)$/); if (m) return m[1] / m[2];
+  m = t.match(/^(\d+)\s+(0?\.\d+)$/); if (m) return +m[1] + +m[2];
+  var n = parseFloat(t); return isNaN(n) ? null : n;
+}
+function fmtQty(n) {
+  if (n == null || n === "" || isNaN(n)) return "";
+  var w = Math.floor(n + 1e-9), f = n - w, g = "";
+  [[.125, "⅛"], [.25, "¼"], [1 / 3, "⅓"], [.5, "½"], [2 / 3, "⅔"], [.75, "¾"]].forEach(function (x) { if (Math.abs(f - x[0]) < .02) g = x[1]; });
+  if (f < .02) return String(w); if (g) return (w ? w : "") + g;
+  return String(Math.round(n * 100) / 100);
+}
+/* older recipes kept amounts as one line of text ("1 bag") — split it once */
+function qtyOf(s) {
+  if (s.qty === undefined) { var m = String(s.amt || "").trim().match(/^((?:\d+\s+)?\d+\/\d+|\d*\.?\d+(?:\s*[½¼¾⅓⅔⅛])?|[½¼¾⅓⅔⅛])\s*(.*)$/); if (m) { s.qty = parseQty(m[1]); s.unit = m[2]; } else { s.qty = null; s.unit = String(s.amt || "").trim(); } }
+  return s;
+}
+function amtText(s) { qtyOf(s); return [fmtQty(s.qty), s.unit || ""].join(" ").trim(); }
+function syncAmt(s) { s.amt = amtText(s); }
+function stepQty(n, d) {
+  n = n || 0;
+  if (d > 0) return n <= 0 ? 1 : n < 1 ? Math.min(1, n * 2) : Math.floor(n + 1e-9) + 1;
+  return n > 1 ? (n % 1 > .01 ? Math.floor(n) : n - 1) : n > .25 ? n / 2 : null;
+}
+function amtLine(s, cs) {
+  var a = amtText(s); if (!s.per) return a;
+  var q = s.qty == null ? 1 : s.qty, u = s.unit || "";
+  return (a || "1") + " each" + (cs ? " · " + fmtQty(q * cs) + (u ? " " + u : "") + " for " + cs : "");
+}
+function amtEditor(s) {
+  qtyOf(s);
+  return '<div class="qrow"><button class="qb noembed" data-q="-1" title="Less">−</button><span class="qn" contenteditable inputmode="decimal" data-qn>' + esc(fmtQty(s.qty)) + '</span><button class="qb noembed" data-q="1" title="More">+</button>' +
+    '<input class="qu" list="unitList" data-qu value="' + esc(s.unit || "") + '" placeholder="unit"></div>' +
+    '<div class="seg noembed"><button data-per="0" aria-pressed="' + !s.per + '">whole group</button><button data-per="1" aria-pressed="' + !!s.per + '">each student</button></div>' +
+    '<div class="qtot">' + (s.per ? esc("= " + fmtQty((s.qty == null ? 1 : s.qty) * D.settings.classSize) + (s.unit ? " " + s.unit : "") + " for " + D.settings.classSize) : "") + '</div>';
+}
+function wireAmt(el, s) {
+  var qn = $("[data-qn]", el), qu = $("[data-qu]", el), tot = $(".qtot", el);
+  function show() { qn.textContent = fmtQty(s.qty); tot.textContent = s.per ? "= " + fmtQty((s.qty == null ? 1 : s.qty) * D.settings.classSize) + (s.unit ? " " + s.unit : "") + " for " + D.settings.classSize : ""; $$("[data-per]", el).forEach(function (b) { b.setAttribute("aria-pressed", (b.dataset.per === "1") === !!s.per); }); }
+  function done() { syncAmt(s); show(); save(); }
+  $$("[data-q]", el).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); s.qty = stepQty(s.qty, +b.dataset.q); done(); }; });
+  qn.onblur = function () { s.qty = parseQty(qn.textContent); done(); };
+  qn.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); qn.blur(); } else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); s.qty = stepQty(parseQty(qn.textContent), e.key === "ArrowUp" ? 1 : -1); done(); } };
+  qu.onchange = qu.onblur = function () { if (s.unit !== qu.value.trim()) { s.unit = qu.value.trim(); done(); } };
+  qu.onkeydown = function (e) { if (e.key === "Enter") qu.blur(); };
+  $$("[data-per]", el).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); s.per = b.dataset.per === "1"; done(); }; });
+}
+function unitList() { var u = {}; UNITS.concat(D.recipes.reduce(function (a, r) { return a.concat((r.supplies || []).map(function (s) { return s.unit || ""; })); }, [])).forEach(function (x) { if (x) u[x] = 1; }); return '<datalist id="unitList">' + Object.keys(u).map(function (x) { return '<option value="' + esc(x) + '">'; }).join("") + '</datalist>'; }
+
 function shopList(rs) {
   var g = {}, cs = D.settings.classSize;
-  rs.forEach(function (r) { (r.supplies || []).forEach(function (s) { var k = s.shop || "Other"; g[k] = g[k] || {}; var key = s.name.toLowerCase(); if (!g[k][key]) g[k][key] = { name: s.name, amt: s.amt, per: s.per }; else if (s.per) g[k][key].per = true; }); });
+  rs.forEach(function (r) { (r.supplies || []).forEach(function (s) {
+    qtyOf(s); var k = s.shop || "Other"; g[k] = g[k] || {}; var key = s.name.toLowerCase() + "|" + (s.unit || "").toLowerCase();
+    var q = s.per ? (s.qty == null ? 1 : s.qty) * cs : s.qty, each = s.per ? (s.qty == null ? 1 : s.qty) : null;
+    var it = g[k][key]; if (!it) it = g[k][key] = { name: s.name, unit: s.unit || "", qty: null, per: false, each: null };
+    if (q != null) it.qty = (it.qty || 0) + q; if (s.per) { it.per = true; it.each = (it.each || 0) + each; }
+  }); });
   return g;
 }
 function pageShop(rs, name, donate) {
@@ -848,8 +922,7 @@ function pageShop(rs, name, donate) {
   while (groups.length < 4 || groups.length % 2) groups.push("");
   return '<div class="page">' + (donate ? '<div class="hd" style="display:flex;justify-content:space-between;align-items:center;font-size:28px"><span>' + esc(rs.some(function (r) { return r.type === "Edible"; }) ? "Cooking Donations" : "Activity Donations") + '</span><span style="background:#fff;color:#111;font-size:11px;border-radius:6px;padding:4px 8px;width:2.2in;height:.45in;text-align:left">STUDENT NAME</span></div><p style="font-size:16px;font-weight:700;margin:10px 4px">Donations help us stock up for our ' + esc(name) + ' activities! Please check anything you can send in:</p>'
     : '<div class="hd">Shopping List</div><div style="text-align:center;font-family:Fredoka;font-size:24px;margin:6px 0">' + esc(name) + ' · class of ' + D.settings.classSize + '</div>') +
-    '<div class="shop">' + groups.map(function (k) { var items = g[k] ? Object.keys(g[k]).map(function (x) { return g[k][x]; }) : []; return '<div><div class="boxh">' + esc(k || "") + '</div><ul>' + items.map(function (it) { return '<li>' + (it.amt && !it.per ? esc(it.amt) + " " : "") + esc(it.name) + (it.per ? "*" + (donate ? "" : " <small>(" + D.settings.classSize + ")</small>") : "") + '</li>'; }).join("") + '</ul></div>'; }).join("") + '</div>' +
-    '<p style="font-size:13px;text-align:center">* 1 per student — get enough for your class</p>' +
+    '<div class="shop">' + groups.map(function (k) { var items = g[k] ? Object.keys(g[k]).map(function (x) { return g[k][x]; }) : []; return '<div><div class="boxh">' + esc(k || "") + '</div><ul>' + items.map(function (it) { var a = [fmtQty(it.qty), it.unit].join(" ").trim(); return '<li>' + (a ? esc(a) + " " : "") + esc(it.name) + (it.per ? " <small>(" + esc([fmtQty(it.each), it.unit].join(" ").trim()) + " each)</small>" : "") + '</li>'; }).join("") + '</ul></div>'; }).join("") + '</div>' +
     (donate ? '<p style="font-size:17px;margin-top:14px">Please send donated items by: <b>' + (esc(D.settings.returnBy) || "____________________") + '</b> &nbsp; Thank you!</p>' : "") + foot() + '</div>';
 }
 function pageLetter(rs) {
