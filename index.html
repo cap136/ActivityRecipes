@@ -145,6 +145,11 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .keys button[data-key=bs]{font-size:18px}
 .keys .ksep{width:1px;height:24px;background:var(--line);margin:0 3px}
 .keys input{flex:1;min-width:130px;height:34px;border:2px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-size:15px}
+.gtile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-height:40px;padding:3px 9px;border:2px dashed #c9b8f5;border-radius:10px;background:rgba(255,255,255,.6);color:#6b5aa8;font-size:15px;font-weight:600;opacity:.8}
+.gtile:hover{opacity:1;border-style:solid;background:#fff}
+.gtile img{width:30px;height:30px;object-fit:contain;opacity:.85}
+.gtile span{font-size:13px}
+.gtile.gnext{border-color:var(--accent);color:var(--accent);font-weight:800}
 .caret{display:inline-block;width:3px;height:36px;background:var(--accent);border-radius:2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:.2}}
 .tile .tx{display:none;width:24px;height:24px;top:-11px;right:-11px;font-size:14px}
@@ -894,7 +899,7 @@ function openStepPanel(r, idx) {
   var st = r.steps[idx]; if (!st) return;
   var sel = -1, cur = null, typing = false, job = 0; /* cur = where the next word goes (null = at the end) */
   var el = panel("Step " + (idx + 1), '<div class="sp-pics" id="spPics"></div><div class="tiles" id="tiles"></div>' +
-    '<p class="hint" style="margin:6px 0 0">Drag a tile to move it, or drag a bubble in. Tap a word to pick it (× takes it out, tap again to change it). New words go where the purple cursor is.</p>' +
+    '<p class="hint" style="margin:6px 0 0">Faded words next to the purple cursor are suggestions: tap one to add it. Drag tiles to move them. Tap a word to pick it (× takes it out, tap again to change it).</p>' +
     '<div class="keys" id="spKeys"><button data-key="bs" title="Backspace: take out the word before the cursor (or the picked word)">⌫</button><button data-key="cl" title="Move cursor left">◀</button><button data-key="cr" title="Move cursor right">▶</button><span class="ksep"></span><button data-key="ml" title="Move the picked word left">Move word ◀</button><button data-key="mr" title="Move the picked word right">Move word ▶</button><span class="ksep"></span><input id="spWord" placeholder="Type a word, then Enter" autocomplete="off"><button data-key="add">Add</button><button data-key="clr" title="Take out every word">Clear</button></div><div class="sp-bub" id="spBub"></div><div id="spTypeBox"></div>' +
     '<div class="sp-foot"><button class="btn small ghost" id="spUndo">Undo</button><button class="btn small ghost" id="spType">Type instead</button><button class="btn small ghost" id="spSave">Save this step</button><button class="btn small ghost" id="spWords">Edit words</button><span style="flex:1"></span>' +
     '<button class="btn small" id="spPrev"' + (idx ? "" : " disabled") + '>◀ Step ' + idx + '</button><button class="btn small" id="spNext">' + (idx < r.steps.length - 1 ? "Step " + (idx + 2) + " ▶" : "+ Next step") + '</button></div>', function () { done(); });
@@ -925,7 +930,7 @@ function openStepPanel(r, idx) {
   }
   function draw() {
     var T = toks(); if (sel >= T.length) sel = T.length - 1;
-    var cp = curPos(T), parts = T.map(tileHTML); parts.splice(cp, 0, '<span class="caret" title="New words go here"></span>');
+    var cp = curPos(T), parts = T.map(tileHTML); parts.splice(cp, 0, '<span class="caret" title="New words go here"></span>' + ghostsHTML(T, cp));
     $("#tiles", el).innerHTML = parts.join("");
     $$("#tiles .tile", el).forEach(function (n) {
       var i = +n.dataset.i;
@@ -937,7 +942,31 @@ function openStepPanel(r, idx) {
         sel = i; cur = i + 1; draw();
       };
     });
+    $$("#tiles [data-g]", el).forEach(function (g) { g.onclick = function (ev) { ev.stopPropagation(); var o = GH[+g.dataset.g]; if (o.next) { $("#spNext", el).click(); return; } insert(o); }; });
     bubbles();
+  }
+  /* the best few next words, shown right beside the cursor (like phone keyboard suggestions) */
+  var GH = [];
+  function nextWords(T, cp) {
+    var stg = stageAt(T, cp - 1), W = words(), used = {}, out = [];
+    T.forEach(function (o) { if (o.k === "supply") used[o.t.toLowerCase()] = 1; });
+    var sup = (r.supplies || []).filter(function (x) { return x.name; }), fresh = sup.filter(function (x) { return !used[x.name.toLowerCase()]; }).concat(sup.filter(function (x) { return used[x.name.toLowerCase()]; }));
+    function S(n) { fresh.slice(0, n).forEach(function (x) { out.push({ t: x.name, k: "supply", s: x }); }); }
+    function Wd(list, n) { list.slice(0, n).forEach(function (x) { out.push({ t: x, k: wordKind(x) }); }); }
+    if (stg === "start") Wd(actionsFor(r), 4);
+    else if (stg === "action") { S(3); Wd(["a small amount of"], 1); }
+    else if (stg === "amount") S(4);
+    else if (stg === "supply") { Wd(W.places.filter(function (x) { return ["on", "in", "and", "with"].indexOf(x) > -1; }), 3); Wd(["together", "."], 2); }
+    else if (stg === "place") { S(3); Wd(["the"], 1); }
+    else if (stg === "ending") Wd([".", "and"], 2);
+    else if (stg === "done") out.push({ next: 1, t: idx < r.steps.length - 1 ? "Next step ▶" : "+ Next step" });
+    else { S(2); Wd(["on", "."], 2); }
+    return out.slice(0, 5);
+  }
+  function ghostsHTML(T, cp) {
+    if (D.settings.phrases === false) return "";
+    GH = nextWords(T, cp);
+    return GH.map(function (o, i) { var img = o.s && o.s.pic && o.s.pic.src ? '<img src="' + esc(o.s.pic.src) + '" alt="">' : ""; return '<button class="gtile' + (o.next ? " gnext" : "") + '" data-g="' + i + '" title="Tap to add">' + img + '<span>' + esc(o.t) + '</span></button>'; }).join("");
   }
   function editTile(n, i) {
     var T = toks(), lab = n.querySelector("span") || n; lab.setAttribute("contenteditable", "true"); lab.textContent = T[i].t; lab.focus();
@@ -965,7 +994,9 @@ function openStepPanel(r, idx) {
     else if (stg === "done") { rows.push('<span class="hint">This step is done. Use the button at the bottom for the next step, or tap a tile to add more.</span>'); }
     else { supRow(); wordRow("", W.places.concat(["."])); }
     if (stg !== "start") wordRow("More:", actionsFor(r).slice(0, 8));
-    var B = $("#spBub", el); B.innerHTML = rows.map(function (h) { return '<div class="sbar">' + h + '</div>'; }).join("");
+    var B = $("#spBub", el), open = !!D.settings.spAll;
+    B.innerHTML = '<button class="btn small ghost" id="spAllT">' + (open ? "Hide all words ▴" : "All words ▾") + '</button>' + (open ? rows.map(function (h) { return '<div class="sbar">' + h + '</div>'; }).join("") : "");
+    $("#spAllT", B).onclick = function () { D.settings.spAll = !open; save(); bubbles(); };
     $$("[data-sg],[data-w]", B).forEach(function (b) { b.onclick = function () { if (dragged) return; insert(b.dataset.sg != null ? { t: r.supplies[+b.dataset.sg].name, k: "supply" } : { t: b.dataset.w, k: wordKind(b.dataset.w) }); }; });
     $$("[data-sv]", B).forEach(function (b) { b.onclick = function () { setText(D.saved[+b.dataset.sv]); }; });
     $$("[data-sg],[data-w]", B).forEach(function (b) { b.addEventListener("pointerdown", function (ev) { dragFrom(ev, b, { tok: b.dataset.sg != null ? { t: r.supplies[+b.dataset.sg].name, k: "supply" } : { t: b.dataset.w, k: wordKind(b.dataset.w) } }); }); });
@@ -992,6 +1023,7 @@ function openStepPanel(r, idx) {
     else if (e.key === "ArrowLeft") { e.preventDefault(); key(e.altKey || e.shiftKey ? "ml" : "cl"); }
     else if (e.key === "ArrowRight") { e.preventDefault(); key(e.altKey || e.shiftKey ? "mr" : "cr"); }
     else if (e.key === "Escape") { done(); el.remove(); render(); }
+    else if (e.key === "Tab" && GH.length) { e.preventDefault(); var g = $("#tiles [data-g]", el); if (g) g.click(); }
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) { var inp = $("#spWord", el); inp.focus(); inp.value += e.key; e.preventDefault(); }
   }
   document.addEventListener("keydown", kb);
