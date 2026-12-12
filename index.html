@@ -139,6 +139,8 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .tile.action{background:#fff7e6;border-color:#f0c36b}
 .tile.place{background:#eef7ff;border-color:#9cc8f0}
 .tile.punct{min-width:24px;padding:4px 6px;font-weight:900}
+.tmark{display:inline-block;width:5px;align-self:stretch;min-height:40px;border-radius:3px;background:var(--accent)}
+.sp-bub .sbar button{touch-action:none}
 .tile.sel{outline:3px solid var(--accent);outline-offset:1px}
 .tile .tx{position:absolute;top:-9px;right:-9px;width:20px;height:20px;border-radius:50%;border:none;background:var(--warn);color:#fff;font-size:12px;font-weight:900;padding:0;line-height:1;display:none}
 .tile.sel .tx{display:block}
@@ -916,7 +918,9 @@ function openStepPanel(r, idx) {
     $("#tiles", el).innerHTML = T.map(tileHTML).join("");
     $$("#tiles .tile", el).forEach(function (n) {
       var i = +n.dataset.i;
+      n.addEventListener("pointerdown", function (ev) { dragFrom(ev, n, { from: i }); });
       n.onclick = function (ev) {
+        if (dragged) return;
         if (ev.target.classList.contains("tx")) { var T2 = toks(); T2.splice(i, 1); sel = Math.min(i - 1, T2.length - 1); setText(joinTokens(T2)); return; }
         if (sel === i && !n.querySelector("[contenteditable]")) { editTile(n, i); return; }
         sel = sel === i ? -1 : i; draw();
@@ -951,14 +955,45 @@ function openStepPanel(r, idx) {
     else { supRow(); wordRow("", W.places.concat(["."])); }
     if (stg !== "start") wordRow("More:", actionsFor(r).slice(0, 8));
     var B = $("#spBub", el); B.innerHTML = rows.map(function (h) { return '<div class="sbar">' + h + '</div>'; }).join("");
-    $$("[data-sg],[data-w]", B).forEach(function (b) { b.onclick = function () { insert(b.dataset.sg != null ? { t: r.supplies[+b.dataset.sg].name, k: "supply" } : { t: b.dataset.w, k: wordKind(b.dataset.w) }); }; });
+    $$("[data-sg],[data-w]", B).forEach(function (b) { b.onclick = function () { if (dragged) return; insert(b.dataset.sg != null ? { t: r.supplies[+b.dataset.sg].name, k: "supply" } : { t: b.dataset.w, k: wordKind(b.dataset.w) }); }; });
     $$("[data-sv]", B).forEach(function (b) { b.onclick = function () { setText(D.saved[+b.dataset.sv]); }; });
-    if (window.Sortable) $$(".sbar", B).forEach(function (bar) { Sortable.create(bar, { group: { name: "tiles", pull: "clone", put: false }, sort: false, forceFallback: true, draggable: "[data-sg],[data-w]", delay: 120, delayOnTouchOnly: true }); });
+    $$("[data-sg],[data-w]", B).forEach(function (b) { b.addEventListener("pointerdown", function (ev) { dragFrom(ev, b, { tok: b.dataset.sg != null ? { t: r.supplies[+b.dataset.sg].name, k: "supply" } : { t: b.dataset.w, k: wordKind(b.dataset.w) } }); }); });
   }
   function insert(o) { var T = toks(), at = sel >= 0 ? sel + 1 : T.length; T.splice(at, 0, o); sel = at; setText(joinTokens(T)); }
-  if (window.Sortable) Sortable.create($("#tiles", el), { group: { name: "tiles", put: true }, animation: 150, forceFallback: true, delay: 120, delayOnTouchOnly: true, filter: ".tx,[contenteditable]", preventOnFilter: false,
-    onEnd: function (e) { if (e.oldIndex !== e.newIndex) { sel = e.newIndex; setText(joinTokens(fromDOM())); } },
-    onAdd: function (e) { sel = e.newIndex; setText(joinTokens(fromDOM())); } });
+  /* our own drag: the word follows your finger, a bar shows where it will land, and it snaps in when you let go */
+  var dragged = false;
+  function dragFrom(ev, src, what) {
+    if (ev.button > 0 || ev.target.classList.contains("tx") || ev.target.isContentEditable) return;
+    var sx = ev.clientX, sy = ev.clientY, ghost = null, mark = null, at = -1, box = $("#tiles", el);
+    function slots() { return $$("#tiles .tile", el).filter(function (n) { return n !== src; }); }
+    function move(e) {
+      if (!ghost) {
+        if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) < 8) return;
+        ghost = src.cloneNode(true); ghost.style.cssText = "position:fixed;z-index:200;pointer-events:none;opacity:.9;box-shadow:0 6px 18px rgba(0,0,0,.25);margin:0";
+        document.body.appendChild(ghost); if (what.from != null) src.style.opacity = ".3";
+        mark = document.createElement("span"); mark.className = "tmark";
+      }
+      e.preventDefault();
+      ghost.style.left = (e.clientX - ghost.offsetWidth / 2) + "px"; ghost.style.top = (e.clientY - ghost.offsetHeight / 2) + "px";
+      var br = box.getBoundingClientRect();
+      if (e.clientX < br.left - 30 || e.clientX > br.right + 30 || e.clientY < br.top - 40 || e.clientY > br.bottom + 40) { at = -1; if (mark.parentNode) mark.remove(); return; }
+      var list = slots(), k = list.length;
+      for (var i = 0; i < list.length; i++) { var q = list[i].getBoundingClientRect(); if (e.clientY < q.top) { k = i; break; } if (e.clientY <= q.bottom && e.clientX < q.left + q.width / 2) { k = i; break; } }
+      at = k; if (k < list.length) box.insertBefore(mark, list[k]); else box.appendChild(mark);
+    }
+    function up() {
+      document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
+      if (!ghost) return;
+      ghost.remove(); if (mark && mark.parentNode) mark.remove(); src.style.opacity = "";
+      dragged = true; setTimeout(function () { dragged = false; }, 50);
+      if (at < 0) return;
+      var T = toks();
+      if (what.from != null) { var m = T.splice(what.from, 1)[0]; T.splice(at, 0, m); }
+      else T.splice(at, 0, what.tok);
+      sel = at; setText(joinTokens(T));
+    }
+    document.addEventListener("pointermove", move, { passive: false }); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+  }
   $("#spUndo", el).onclick = function () { if (hist.length > 1 || hist[0] !== st.text) { var t = hist.pop(); if (t === st.text && hist.length) t = hist.pop(); sel = -1; setText(t == null ? "" : t, true); } };
   $("#spType", el).onclick = function () {
     typing = !typing; var box = $("#spTypeBox", el);
