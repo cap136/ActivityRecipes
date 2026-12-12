@@ -745,6 +745,22 @@ function stepExtras(r, st) {
 }
 function caretPos(el) { var sel = getSelection(); if (!sel.rangeCount) return el.textContent.length; var rg = sel.getRangeAt(0).cloneRange(); rg.selectNodeContents(el); rg.setEnd(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset); return rg.toString().length; }
 function setCaret(el, pos) { var tn = el.firstChild; if (!tn) { el.appendChild(document.createTextNode("")); tn = el.firstChild; } var rg = document.createRange(); rg.setStart(tn, Math.min(pos, tn.length)); rg.collapse(true); var sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg); }
+/* step words with each supply's picture sitting right where it is named (where the ___ was) */
+function stepWordsHTML(r, text) {
+  text = String(text || ""); var mode = D.settings.inlinePics || "both";
+  if (mode === "off" || !text) return esc(text);
+  var items = stepItems(r, { text: text }).filter(function (x) { return x.s.pic && x.s.pic.src; });
+  var out = "", at = 0;
+  items.forEach(function (x) {
+    var a = x.at - 1, m = text.slice(a).match(/^[\w'-]+(?:\s+[\w'-]+)*/), len = x.len;
+    var b = a + len; while (b < text.length && /[a-z]/i.test(text[b])) b++; /* finish the word (cups, papers) */
+    if (a < at) return;
+    out += esc(text.slice(at, a)).replace(/___/g, '<span class="iblank"></span>') + '<span class="iw' + (mode === "pic" ? " only" : "") + '"><img src="' + esc(x.s.pic.src) + '" alt="' + esc(text.slice(a, b)) + '"><span>' + esc(text.slice(a, b)) + '</span></span>';
+    at = b;
+  });
+  return out + esc(text.slice(at)).replace(/___/g, '<span class="iblank"></span>');
+}
+
 /* ---------- step builder: tap words one at a time, like a word predictor ----------
    Glue → craft sticks → on → paper → .   The next bubbles are the ones that make sense next,
    and the step's pictures build themselves as you go. Every word list can be edited. */
