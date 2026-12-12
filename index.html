@@ -115,6 +115,17 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .ptools button:hover{border-color:var(--accent);color:var(--accent)}
 .step .pics .pic{width:110px}
 .step .txt{font-size:17px}
+.tw{min-width:0}
+.step:not(.editing) .txt.hasv{display:none}
+.step.editing .txtv{display:none}
+.txtv{font-size:17px;line-height:1.25;cursor:text}
+.iw{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:2px 3px;line-height:1.05}
+.iw img{width:2.4em;height:2.4em;object-fit:contain}
+.iw span{font-size:.8em}
+.iw.only span{display:none}
+.iblank{display:inline-block;width:2.4em;height:2.4em;border:2px dashed #bbb;border-radius:8px;vertical-align:middle;margin:2px 3px}
+.page .rs .t .iw img{width:2.2em;height:2.2em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page .rs .t .iblank{border-color:#999}
 .sbar{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:6px;border-top:1px dashed var(--line)}
 .sbar .lbl{font-size:12px;color:var(--muted);font-weight:700}
 .sbar button{display:inline-flex;align-items:center;gap:4px;border:2px solid var(--line);background:#fff;border-radius:99px;padding:2px 9px 2px 3px;font-size:13px;font-weight:700}
@@ -289,7 +300,7 @@ var D = load(), BANK = [], SUP = [], SUPMAP = {}, view = { tab: "recipes", type:
 if (EMBED) document.body.classList.add("embed");
 
 function load() { try { var d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d) return fix(d); } catch (e) {} return fix({}); }
-function fix(d) { d.recipes = d.recipes || []; d.sets = d.sets || []; d.have = d.have || []; d.settings = Object.assign({ teacher: "", school: "", classSize: 10, emoji: false, phrases: true, cols: 5, stepSize: "medium", returnBy: "" }, d.settings || {}); d.tags = d.tags || []; d.kinds = d.kinds || []; d.library = d.library || {}; var L = d.library; L.name = L.name || ""; L.folders = L.folders && L.folders.length ? L.folders : [{ id: "fav", name: "Favorites", items: [] }]; if (!L.folders.some(function (f) { return f.id === "uploads"; })) L.folders.push({ id: "uploads", name: "My uploads", items: [] }); return d; }
+function fix(d) { d.recipes = d.recipes || []; d.sets = d.sets || []; d.have = d.have || []; d.settings = Object.assign({ teacher: "", school: "", classSize: 10, emoji: false, phrases: true, inlinePics: "both", cols: 5, stepSize: "medium", returnBy: "" }, d.settings || {}); d.tags = d.tags || []; d.kinds = d.kinds || []; d.library = d.library || {}; var L = d.library; L.name = L.name || ""; L.folders = L.folders && L.folders.length ? L.folders : [{ id: "fav", name: "Favorites", items: [] }]; if (!L.folders.some(function (f) { return f.id === "uploads"; })) L.folders.push({ id: "uploads", name: "My uploads", items: [] }); return d; }
 var saveT; function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { alert("This device is out of room for pictures. Use Settings, Download a backup, then remove some uploaded photos."); } pushSoon(); }, 250); }
 
 /* ---------- Google Sheet saving (Apps Script web app) ---------- */
@@ -772,6 +783,22 @@ function phraseEditor(after) {
   draw();
 }
 
+/* step words with each supply's picture sitting right where it is named (where the ___ was) */
+function stepWordsHTML(r, text) {
+  text = String(text || ""); var mode = D.settings.inlinePics || "both";
+  if (mode === "off" || !text) return esc(text);
+  var items = stepItems(r, { text: text }).filter(function (x) { return x.s.pic && x.s.pic.src; });
+  var out = "", at = 0;
+  items.forEach(function (x) {
+    var a = x.at - 1, m = text.slice(a).match(/^[\w'-]+(?:\s+[\w'-]+)*/), len = x.len;
+    var b = a + len; while (b < text.length && /[a-z]/i.test(text[b])) b++; /* finish the word (cups, papers) */
+    if (a < at) return;
+    out += esc(text.slice(at, a)).replace(/___/g, '<span class="iblank"></span>') + '<span class="iw' + (mode === "pic" ? " only" : "") + '"><img src="' + esc(x.s.pic.src) + '" alt="' + esc(text.slice(a, b)) + '"><span>' + esc(text.slice(a, b)) + '</span></span>';
+    at = b;
+  });
+  return out + esc(text.slice(at)).replace(/___/g, '<span class="iblank"></span>');
+}
+
 function stepSuggest(e, r, st) {
   var stepEl = e.closest(".step"), bar = null;
   function partial() { var txt = e.textContent, p = caretPos(e), m = txt.slice(0, p).match(/([A-Za-z][\w'-]*)$/); return { txt: txt, p: p, w: m ? m[1] : "" }; }
@@ -831,7 +858,10 @@ function stepSuggest(e, r, st) {
     else if (!(st.pics || []).length && s.pic && s.pic.src) { st.pics = [{ src: s.pic.src }]; if (pw) pw.innerHTML = comboHTML(st); }
     draw();
   }
-  e.addEventListener("focus", draw);
+  var tv = stepEl.querySelector(".txtv");
+  if (tv) tv.addEventListener("click", function () { stepEl.classList.add("editing"); e.focus(); setCaret(e, e.textContent.length); });
+  e.addEventListener("focus", function () { stepEl.classList.add("editing"); draw(); });
+  e.addEventListener("blur", function () { setTimeout(function () { if (document.activeElement === e) return; stepEl.classList.remove("editing"); if (tv) { tv.innerHTML = stepWordsHTML(r, e.textContent.trim()); e.classList.toggle("hasv", !!e.textContent.trim()); } }, 160); });
   e.addEventListener("input", draw);
   e.addEventListener("keyup", function (ev) { if (/Arrow|Home|End/.test(ev.key)) draw(); });
   e.addEventListener("keydown", function (ev) { if (ev.key === "Tab" && bar) { var hb = $(".hit", bar); if (hb) { ev.preventDefault(); insert(r.supplies[+hb.dataset.sg]); } } });
@@ -845,8 +875,8 @@ function stepItems(r, st) {
   var t = " " + String(st.text || "").toLowerCase() + " ", out = [];
   (r.supplies || []).forEach(function (s) {
     var n = s.name.toLowerCase(), k = keyword(s.name).split(" ").pop(), at = t.indexOf(n);
-    if (at < 0 && k && k.length > 2) { var m = t.match(new RegExp("\\b" + k.replace(/s$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?\\b")); if (m) at = m.index; }
-    if (at > -1) out.push({ s: s, at: at, len: at === t.indexOf(n) ? n.length : k.length });
+    var ml = 0; if (at < 0 && k && k.length > 2) { var m = t.match(new RegExp("\\b" + k.replace(/s$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?\\b")); if (m) { at = m.index; ml = m[0].length; } }
+    if (at > -1) out.push({ s: s, at: at, len: at === t.indexOf(n) ? n.length : (ml || k.length) });
   });
   return out.sort(function (a, b) { return a.at - b.at; }).filter(function (x, i, a) { return !a.slice(0, i).some(function (y) { return x.at < y.at + y.len; }); });
 }
@@ -996,7 +1026,7 @@ function editor(A, r) {
       (EMBED ? '<div class="amt">' + esc(amtLine(s)) + '</div>' : amtEditor(s)) + '<div class="seg noembed"><button data-need="required" aria-pressed="' + !isSugg(s) + '" title="Must have to do this">required</button><button data-need="suggested" aria-pressed="' + isSugg(s) + '" title="Nice to have, not needed">suggested</button></div><br>' + '<button class="adt noembed" data-adult aria-pressed="' + isAdult(s) + '" title="Only adults should handle this">' + WARN_SVG + 'Adult only</button><select class="ps noembed" data-s="shop" style="max-width:100%">' + SHOP.map(function (g) { return '<option' + (s.shop === g ? " selected" : "") + '>' + g + '</option>'; }).join("") + '</select></div>'; }).join("") +
     '</div><datalist id="supList">' + SUP.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + '</datalist>' + unitList() + '</div>' +
     '<div class="sec"><h3>Steps <button class="btn small ghost noembed" id="addStep">+ Add step</button></h3>' + (EMBED ? "" : trayHTML(r)) + '<div class="steps" id="steps">' +
-    (r.steps || []).map(function (st, i) { return '<div class="step" data-i="' + i + '"><div class="handle noembed" title="Drag to move">⋮⋮</div><div class="num">' + (i + 1) + '</div><div class="pics">' + comboHTML(st) + '</div><div class="txt" contenteditable data-st="' + i + '" data-ph="What to do">' + esc(st.text) + '</div><button class="x noembed" data-del-st="' + i + '" title="Remove">×</button></div>'; }).join("") + '</div></div>' +
+    (r.steps || []).map(function (st, i) { return '<div class="step" data-i="' + i + '"><div class="handle noembed" title="Drag to move">⋮⋮</div><div class="num">' + (i + 1) + '</div><div class="pics">' + comboHTML(st) + '</div><div class="tw"><div class="txt' + (st.text && D.settings.inlinePics !== "off" ? " hasv" : "") + '" contenteditable data-st="' + i + '" data-ph="What to do">' + esc(st.text) + '</div>' + (D.settings.inlinePics !== "off" ? '<div class="txtv" data-tv="' + i + '">' + stepWordsHTML(r, st.text) + '</div>' : "") + '</div><button class="x noembed" data-del-st="' + i + '" title="Remove">×</button></div>'; }).join("") + '</div></div>' +
     (safety.length ? '<div class="sec"><h3>Safety (from your Supplies Key)</h3><div class="safety">' + safety.join("<br>") + '</div></div>' : "") +
     '<div class="sec"><h3>Notes</h3><div contenteditable data-f="notes" data-ph="Allergy swaps, setup tips, clean-up…">' + esc(r.notes || "") + '</div></div>' +
     '<div class="sec"><h3>Adaptations</h3><div contenteditable data-f="adapt" data-ph="Easier version, supports, grips…">' + esc(r.adapt || "") + '</div></div>' +
@@ -1147,7 +1177,7 @@ function pageRecipe(r) {
   return '<div class="page" style="--pc:' + (TYPE_COLOR[r.type] || "#a68bff") + ';--cols:' + D.settings.cols + ';--rh:' + rh + 'px;--fs:' + fs + 'px"><div class="band" style="border-radius:6px">' + esc(r.title) + '</div>' +
     '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Ingredients & Supplies" : "Supplies") + "" + '</div><div class="ing">' +
     (r.supplies || []).map(function (s) { var cl = (isAdult(s) ? "adult " : "") + (isSugg(s) ? "sugg" : ""); return '<div' + (cl ? ' class="' + cl.trim() + '"' : "") + '>' + (isAdult(s) ? adultBadge() : "") + imgTag(s.pic) + esc(s.name) + (isSugg(s) ? ' <span style="font-weight:600;font-size:10px">(suggested)</span>' : "") + (kindLine(s) ? '<span class="ik">' + esc(kindLine(s)) + '</span>' : "") + (amtLine(s) ? '<br><span style="font-weight:600;font-size:11px">' + esc(amtLine(s)) + '</span>' : "") + '</div>'; }).join("") + '</div>' + adultNote(r) + '</div>' +
-    '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Recipe" : "Directions") + '</div>' + (r.steps || []).map(function (st, i) { return '<div class="rs"><div class="n">' + (i + 1) + '</div><div class="p' + ((st.pics || []).length > 1 ? " multi" : "") + '">' + comboPrint(st) + '</div><div class="t">' + esc(st.text) + '</div></div>'; }).join("") + '</div>' + foot() + '</div>';
+    '<div class="box"><div class="boxh">' + (hasType(r, "Edible") ? "Recipe" : "Directions") + '</div>' + (r.steps || []).map(function (st, i) { return '<div class="rs"><div class="n">' + (i + 1) + '</div><div class="p' + ((st.pics || []).length > 1 ? " multi" : "") + '">' + comboPrint(st) + '</div><div class="t">' + stepWordsHTML(r, st.text) + '</div></div>'; }).join("") + '</div>' + foot() + '</div>';
 }
 function pageCards(r) {
   var per = view.cpp || 4, out = "", st = r.steps || [];
@@ -1362,6 +1392,7 @@ function settingsView(A) {
     '<p><b>Your name</b> (for letters): <span contenteditable data-k="teacher" data-ph="Ms. Phillips" class="chip">' + esc(S.teacher) + '</span></p>' +
     '<p><b>School / program</b>: <span contenteditable data-k="school" data-ph="School name" class="chip">' + esc(S.school) + '</span></p>' +
     '<p><label><input type="checkbox" id="emo"' + (S.emoji ? " checked" : "") + '> Show emojis on recipe types</label></p>' +
+    '<p><label>Pictures in step words <select id="ipOn">' + [["both", "picture + word"], ["pic", "picture only"], ["off", "off"]].map(function (o) { return '<option value="' + o[0] + '"' + ((S.inlinePics || "both") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select></label></p>' +
     '<p><label><input type="checkbox" id="phOn"' + (S.phrases !== false ? " checked" : "") + '> Show direction phrase bubbles when typing steps</label> <button class="btn small ghost" id="phEd">Edit phrases</button></p>' +
     '<h3>Keep in Google Sheet</h3><p class="hint">Saves every recipe, set and setting to the "Activity Recipes" tab of your Craft &amp; Activity Planner, so your phone and computer match.</p>' +
     (cloud() ? '<p><b>Connected.</b> <span class="hint">' + esc(syncMsg) + '</span></p><div class="row"><button class="btn" id="syncNow">Sync now</button><button class="btn ghost" id="disc">Disconnect</button></div>'
@@ -1376,6 +1407,7 @@ function settingsView(A) {
   $$("[data-k]").forEach(function (e) { e.onblur = function () { S[e.dataset.k] = e.innerText.trim(); save(); }; });
   $("#emo").onchange = function (e) { S.emoji = e.target.checked; save(); };
   $("#phOn").onchange = function (e) { S.phrases = e.target.checked; save(); };
+  $("#ipOn").onchange = function (e) { S.inlinePics = e.target.value; save(); };
   $("#phEd").onclick = function () { phraseEditor(); };
   $("#dl").onclick = function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: "application/json" })); a.download = "activity-recipes-backup.json"; a.click(); };
   $("#ul").onchange = function (e) { var f = e.target.files[0]; if (!f) return; f.text().then(function (t) { try { var n = fix(JSON.parse(t)); var ids = new Set(D.recipes.map(function (r) { return r.id; })); n.recipes.forEach(function (r) { if (!ids.has(r.id)) D.recipes.push(r); }); n.sets.forEach(function (s) { if (!D.sets.some(function (x) { return x.id === s.id; })) D.sets.push(s); }); save(); alert("Backup added."); render(); } catch (err) { alert("That file isn't an Activity Recipes backup."); } }); };
