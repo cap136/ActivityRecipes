@@ -876,7 +876,7 @@ function stepItems(r, st) {
   (r.supplies || []).forEach(function (s) {
     var n = s.name.toLowerCase(), k = keyword(s.name).split(" ").pop(), at = t.indexOf(n);
     var ml = 0; if (at < 0 && k && k.length > 2) { var m = t.match(new RegExp("\\b" + k.replace(/s$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?\\b")); if (m) { at = m.index; ml = m[0].length; } }
-    if (at > -1 && /(\d|½|¼|¾|\bhalf a|\bhalf)\s*$/.test(t.slice(0, at))) { var again = t.indexOf(n, at + 1); at = again; } /* "1 cup" is an amount, not the cups */
+    if (at > -1 && /(\d|½|¼|¾|\bhalf a|\bhalf)\s*$/.test(t.slice(0, at))) { var rest = t.slice(at + 1), m2 = k && k.length > 2 ? rest.match(new RegExp("\\b" + k.replace(/s$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?\\b")) : null; if (m2) { at = at + 1 + m2.index; ml = m2[0].length; } else at = -1; } /* "1 cup" is an amount, not the cups */
     if (at > -1) out.push({ s: s, at: at, len: at === t.indexOf(n) ? n.length : (ml || k.length) });
   });
   return out.sort(function (a, b) { return a.at - b.at; }).filter(function (x, i, a) { return !a.slice(0, i).some(function (y) { return x.at < y.at + y.len; }); });
