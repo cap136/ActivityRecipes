@@ -139,6 +139,22 @@ main{max-width:1180px;margin:0 auto;padding:18px}
 .tile.action{background:#fff7e6;border-color:#f0c36b}
 .tile.place{background:#eef7ff;border-color:#9cc8f0}
 .tile.punct{min-width:24px;padding:4px 6px;font-weight:900}
+.seg2{display:flex;border:2px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:10px}
+.seg2 button{flex:1;border:none;background:#fff;padding:9px 10px;font-weight:800;font-size:15px;color:#666}
+.seg2 button[aria-pressed=true]{background:var(--accent);color:#fff}
+.sp-simple{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:start}
+.sp-bigpic{width:150px;min-height:130px;border:2px dashed var(--line);border-radius:14px;background:#fbfaff;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;padding:6px;cursor:pointer;color:#888;font-weight:700}
+.sp-bigpic:hover{border-color:var(--accent);color:var(--accent)}
+.sp-bigpic img{max-width:120px;max-height:110px;object-fit:contain}
+.sp-bigpic .j{font-weight:800;color:#333}
+.sp-side .lbl{font-size:12px;font-weight:700;color:var(--muted)}
+.sp-mini{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.sp-mini button{width:52px;height:52px;border:2px solid var(--line);border-radius:10px;background:#fff;padding:3px}
+.sp-mini button:hover{border-color:var(--accent)}
+.sp-mini img{width:100%;height:100%;object-fit:contain}
+.sp-text{width:100%;margin-top:10px;font:inherit;font-size:18px;padding:10px;border:2px solid var(--line);border-radius:12px;resize:vertical}
+.sp-text:focus{outline:none;border-color:var(--accent)}
+@media (max-width:520px){.sp-simple{grid-template-columns:1fr}.sp-bigpic{width:100%}}
 .keys{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:8px;padding:6px;background:#f6f4fb;border-radius:10px}
 .keys button{min-width:36px;height:34px;border:2px solid var(--line);background:#fff;border-radius:8px;font-weight:800;font-size:14px;padding:0 8px}
 .keys button:hover{border-color:var(--accent);color:var(--accent)}
@@ -898,10 +914,12 @@ function joinTokens(toks) {
 function openStepPanel(r, idx) {
   var st = r.steps[idx]; if (!st) return;
   var sel = -1, cur = null, typing = false, job = 0; /* cur = where the next word goes (null = at the end) */
-  var el = panel("Step " + (idx + 1), '<div class="sp-pics" id="spPics"></div><div class="tiles" id="tiles"></div>' +
+  var mode = st.mode || D.settings.stepMode || "simple";
+  var el = panel("Step " + (idx + 1), '<div class="seg2" id="spMode"><button data-m="simple">Picture + words</button><button data-m="build">Build it</button></div><div id="spSimple"></div><div id="spBuild"><div class="sp-pics" id="spPics"></div><div class="tiles" id="tiles"></div>' +
     '<p class="hint" style="margin:6px 0 0">Faded words next to the purple cursor are suggestions: tap one to add it. Drag tiles to move them. Tap a word to pick it (× takes it out, tap again to change it).</p>' +
     '<div class="keys" id="spKeys"><button data-key="bs" title="Backspace: take out the word before the cursor (or the picked word)">⌫</button><button data-key="cl" title="Move cursor left">◀</button><button data-key="cr" title="Move cursor right">▶</button><span class="ksep"></span><button data-key="ml" title="Move the picked word left">Move word ◀</button><button data-key="mr" title="Move the picked word right">Move word ▶</button><span class="ksep"></span><input id="spWord" placeholder="Type a word, then Enter" autocomplete="off"><button data-key="add">Add</button><button data-key="clr" title="Take out every word">Clear</button></div><div class="sp-bub" id="spBub"></div><div id="spTypeBox"></div>' +
-    '<div class="sp-foot"><button class="btn small ghost" id="spUndo">Undo</button><button class="btn small ghost" id="spType">Type instead</button><button class="btn small ghost" id="spSave">Save this step</button><button class="btn small ghost" id="spWords">Edit words</button><span style="flex:1"></span>' +
+    '<div class="sp-foot"><button class="btn small ghost" id="spUndo">Undo</button><button class="btn small ghost" id="spSave">Save this step</button><button class="btn small ghost" id="spWords">Edit words</button></div></div>' +
+    '<div class="sp-foot"><span style="flex:1"></span>' +
     '<button class="btn small" id="spPrev"' + (idx ? "" : " disabled") + '>◀ Step ' + idx + '</button><button class="btn small" id="spNext">' + (idx < r.steps.length - 1 ? "Step " + (idx + 2) + " ▶" : "+ Next step") + '</button></div>', function () { done(); });
   el.classList.add("stepbox");
   var hist = [st.text];
@@ -1016,7 +1034,7 @@ function openStepPanel(r, idx) {
   $$("[data-key]", el).forEach(function (b) { b.onclick = function () { key(b.dataset.key); }; });
   $("#spWord", el).onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); key("add"); } else if (e.key === "Backspace" && !this.value) { e.preventDefault(); key("bs"); } else if (e.key === "Escape") this.blur(); };
   function kb(e) {
-    if (!document.body.contains(el)) return;
+    if (!document.body.contains(el) || mode !== "build") return;
     var t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     if (e.key === "Backspace") { e.preventDefault(); key("bs"); }
     else if (e.key === "Delete") { e.preventDefault(); key("del"); }
@@ -1062,19 +1080,12 @@ function openStepPanel(r, idx) {
     document.addEventListener("pointermove", move, { passive: false }); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
   }
   $("#spUndo", el).onclick = function () { if (hist.length > 1 || hist[0] !== st.text) { var t = hist.pop(); if (t === st.text && hist.length) t = hist.pop(); sel = -1; setText(t == null ? "" : t, true); } };
-  $("#spType", el).onclick = function () {
-    typing = !typing; var box = $("#spTypeBox", el);
-    if (!typing) { box.innerHTML = ""; return; }
-    box.innerHTML = '<input class="sp-type" id="spTypeIn" value="' + esc(st.text) + '" placeholder="Type the step">';
-    var inp = $("#spTypeIn", el); inp.focus(); inp.onchange = inp.onblur = function () { if (inp.value.trim() !== st.text) setText(inp.value.trim()); };
-    inp.onkeydown = function (e) { if (e.key === "Enter") inp.blur(); };
-  };
   $("#spSave", el).onclick = function () { if (!st.text) return; D.saved = D.saved || []; if (D.saved.indexOf(st.text) < 0) D.saved.unshift(st.text); save(); this.textContent = "Saved"; };
   $("#spWords", el).onclick = function () { done(); wordsEditor(function () { render(); openStepPanel(r, idx); }); };
   $("#spPrev", el).onclick = function () { if (idx > 0) { done(); render(); openStepPanel(r, idx - 1); } };
   $("#spNext", el).onclick = function () { done(); if (idx >= r.steps.length - 1) r.steps.push({ id: uid(), text: "", pics: [] }); save(); render(); openStepPanel(r, idx + 1); };
   var closed = false;
-  function done() { if (closed) return; closed = true; document.removeEventListener("pointerdown", off, true); document.removeEventListener("keydown", kb); save(); }
+  function done() { if (closed) return; closed = true; var ta0 = $("#spText", el); if (ta0 && mode === "simple") { clearTimeout(tT); st.text = ta0.value.replace(/\s+/g, " ").trim(); } document.removeEventListener("pointerdown", off, true); document.removeEventListener("keydown", kb); save(); }
   function off(e) {
     if (el.contains(e.target) || e.target.closest(".panel")) return;
     var other = e.target.closest(".step"), oi = other ? +other.dataset.i : -1, onText = !!e.target.closest("[data-st],.txtv");
@@ -1082,7 +1093,32 @@ function openStepPanel(r, idx) {
     if (onText && oi > -1) { e.preventDefault(); openStepPanel(r, oi); } /* tapped another step: open that one */
   }
   setTimeout(function () { document.addEventListener("pointerdown", off, true); }, 50);
-  draw(); drawPics(); if (st.text && !(st.pics || []).length) pics();
+  /* ---- Picture + words: pick a picture, type the direction ---- */
+  var tT;
+  function drawSimple() {
+    var ex = stepExtras(r, st), has = (st.pics || []).length;
+    $("#spSimple", el).innerHTML = '<div class="sp-simple"><button class="sp-bigpic" id="spBig" title="Tap to choose a picture">' + (has ? comboPrint(st) : '<span>+ Add a picture</span>') + '</button>' +
+      '<div class="sp-side">' + (ex.length ? '<div class="lbl">From this recipe (tap to use):</div><div class="sp-mini">' + ex.map(function (x, i) { return '<button data-mx="' + i + '" title="' + esc(x.name || "") + '"><img src="' + esc(x.src) + '" alt=""></button>'; }).join("") + '</div>' : "") +
+      '<div class="row" style="gap:6px;margin-top:6px"><button class="btn small ghost" id="spMore">More pictures…</button>' + (has ? '<button class="btn small ghost" id="spNoPic">Remove picture</button>' : "") + '<button class="btn small ghost" id="spAutoP" title="Make pictures from the supplies named in your words">Pictures from my words</button></div></div></div>' +
+      '<textarea class="sp-text" id="spText" rows="3" placeholder="Type the direction, like: Glue the tissue paper on the contact paper.">' + esc(st.text || "") + '</textarea>';
+    function choose() { done(); el.remove(); pickPicture((st.pics || [])[0], stepKeyword(st, r), function (p) { st.pics = p ? [p] : []; st.joins = []; st.autoPics = false; save(); render(); openStepPanel(r, idx); }, stepExtras(r, st)); }
+    $("#spBig", el).onclick = choose; $("#spMore", el).onclick = choose;
+    var np = $("#spNoPic", el); if (np) np.onclick = function () { st.pics = []; st.joins = []; st.autoPics = false; save(); drawSimple(); refreshRow(); };
+    $("#spAutoP", el).onclick = function () { var b = this; b.textContent = "Working…"; combineStep(r, st).then(function () { st.autoPics = true; drawSimple(); refreshRow(); }); };
+    $$("[data-mx]", el).forEach(function (b) { b.onclick = function () { st.pics = [{ src: ex[+b.dataset.mx].src }]; st.joins = []; st.autoPics = false; save(); drawSimple(); refreshRow(); }; });
+    var ta = $("#spText", el);
+    ta.oninput = function () { clearTimeout(tT); tT = setTimeout(function () { st.text = ta.value.replace(/\s+/g, " ").trim(); save(); refreshRow(); }, 250); };
+    ta.onblur = function () { clearTimeout(tT); st.text = ta.value.replace(/\s+/g, " ").trim(); save(); refreshRow(); };
+  }
+  function setMode(m) {
+    mode = m; st.mode = m; D.settings.stepMode = m; save();
+    $$("#spMode [data-m]", el).forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.m === m); });
+    $("#spSimple", el).style.display = m === "simple" ? "" : "none"; $("#spBuild", el).style.display = m === "build" ? "" : "none";
+    if (m === "simple") { drawSimple(); setTimeout(function () { var ta = $("#spText", el); if (ta && !st.text) ta.focus(); }, 30); }
+    else { sel = -1; cur = null; draw(); drawPics(); if (st.text && !(st.pics || []).length) pics(); }
+  }
+  $$("#spMode [data-m]", el).forEach(function (b) { b.onclick = function () { var ta = $("#spText", el); if (ta) { st.text = ta.value.replace(/\s+/g, " ").trim(); save(); refreshRow(); } setMode(b.dataset.m); }; });
+  setMode(mode);
 }
 
 function stepSuggest(e, r, st) {
